@@ -6,22 +6,34 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 
 object TripFileUtils {
 
-    private const val PHOTO_DIRECTORY = "trip_photos"
-    private const val DOCUMENT_DIRECTORY = "trip_documents"
+    private const val PHOTO_DIRECTORY =
+        "trip_photos"
 
-    fun createCameraImageFile(context: Context): File {
-        val directory = File(
-            context.filesDir,
-            PHOTO_DIRECTORY
-        )
+    private const val DOCUMENT_DIRECTORY =
+        "trip_documents"
 
-        if (!directory.exists()) {
-            directory.mkdirs()
+    fun createCameraImageFile(
+        context: Context
+    ): File {
+        val directory =
+            File(
+                context.filesDir,
+                PHOTO_DIRECTORY
+            )
+
+        if (
+            !directory.exists() &&
+            !directory.mkdirs()
+        ) {
+            throw IOException(
+                "Unable to create the photo directory."
+            )
         }
 
         return File.createTempFile(
@@ -47,46 +59,60 @@ object TripFileUtils {
         sourceUri: Uri
     ): File? {
         return try {
-            val resolver = context.contentResolver
-            val fileName = getFileName(
-                context,
-                sourceUri
-            )
+            val resolver =
+                context.contentResolver
 
-            val mimeType = getMimeType(
-                context,
-                sourceUri
-            )
+            val originalFileName =
+                getFileName(
+                    context,
+                    sourceUri
+                )
 
-            val extension = getFileExtension(
-                fileName,
-                mimeType
-            )
+            val mimeType =
+                getMimeType(
+                    context,
+                    sourceUri
+                )
 
-            val directory = File(
-                context.filesDir,
-                DOCUMENT_DIRECTORY
-            )
+            val extension =
+                getFileExtension(
+                    fileName = originalFileName,
+                    mimeType = mimeType
+                )
 
-            if (!directory.exists()) {
-                directory.mkdirs()
+            val directory =
+                File(
+                    context.filesDir,
+                    DOCUMENT_DIRECTORY
+                )
+
+            if (
+                !directory.exists() &&
+                !directory.mkdirs()
+            ) {
+                return null
             }
 
-            val safeName = sanitiseFileName(
-                fileName.substringBeforeLast(
-                    ".",
-                    fileName
+            val baseName =
+                originalFileName
+                    .substringBeforeLast(
+                        ".",
+                        originalFileName
+                    )
+                    .let { name ->
+                        sanitiseFileName(name)
+                    }
+
+            val destination =
+                File(
+                    directory,
+                    "${baseName}_${System.currentTimeMillis()}$extension"
                 )
-            )
 
-            val destination = File(
-                directory,
-                "${safeName}_${System.currentTimeMillis()}$extension"
-            )
-
-            val inputStream = resolver.openInputStream(
-                sourceUri
-            ) ?: return null
+            val inputStream =
+                resolver.openInputStream(
+                    sourceUri
+                ) ?: return null
 
             inputStream.use { input ->
                 destination.outputStream().use { output ->
@@ -107,57 +133,71 @@ object TripFileUtils {
         var fileName: String? = null
 
         if (uri.scheme == "content") {
-            val projection = arrayOf(
-                OpenableColumns.DISPLAY_NAME
-            )
-
-            context.contentResolver.query(
-                uri,
-                projection,
-                null,
-                null,
-                null
-            )?.use { cursor: Cursor ->
-                val nameIndex = cursor.getColumnIndex(
+            val projection =
+                arrayOf(
                     OpenableColumns.DISPLAY_NAME
                 )
 
-                if (
-                    nameIndex >= 0 &&
-                    cursor.moveToFirst()
-                ) {
-                    fileName = cursor.getString(
-                        nameIndex
-                    )
+            context.contentResolver
+                .query(
+                    uri,
+                    projection,
+                    null,
+                    null,
+                    null
+                )
+                ?.use { cursor: Cursor ->
+                    val nameIndex =
+                        cursor.getColumnIndex(
+                            OpenableColumns.DISPLAY_NAME
+                        )
+
+                    if (
+                        nameIndex >= 0 &&
+                        cursor.moveToFirst()
+                    ) {
+                        fileName =
+                            cursor.getString(
+                                nameIndex
+                            )
+                    }
                 }
-            }
         }
 
         return fileName
-            ?: uri.lastPathSegment
-            ?: "attachment"
+            .orEmpty()
+            .ifBlank {
+                uri.lastPathSegment
+                    .orEmpty()
+                    .ifBlank {
+                        "attachment"
+                    }
+            }
     }
 
     fun getMimeType(
         context: Context,
         uri: Uri
     ): String {
-        val resolverType = context.contentResolver
-            .getType(uri)
+        val resolverType =
+            context.contentResolver.getType(uri)
 
         if (!resolverType.isNullOrBlank()) {
             return resolverType
         }
 
-        val extension = MimeTypeMap
-            .getFileExtensionFromUrl(
-                uri.toString()
-            )
-            .lowercase()
+        val extension =
+            MimeTypeMap
+                .getFileExtensionFromUrl(
+                    uri.toString()
+                )
+                .lowercase()
 
         return MimeTypeMap
             .getSingleton()
-            .getMimeTypeFromExtension(extension)
+            .getMimeTypeFromExtension(
+                extension
+            )
             ?: "application/octet-stream"
     }
 
@@ -165,91 +205,104 @@ object TripFileUtils {
         fileName: String,
         mimeType: String
     ): String {
-        val existingExtension = fileName
-            .substringAfterLast(
-                ".",
-                ""
+        val lastDotIndex =
+            fileName.lastIndexOf('.')
+
+        val hasValidExtension =
+            lastDotIndex > 0 &&
+                    lastDotIndex < fileName.length - 1
+
+        if (hasValidExtension) {
+            return fileName.substring(
+                lastDotIndex
             )
-            .trim()
-
-        if (existingExtension.isNotBlank()) {
-            return ".$existingExtension"
         }
 
-        val mimeExtension = MimeTypeMap
-            .getSingleton()
-            .getExtensionFromMimeType(mimeType)
+        val mimeExtension =
+            MimeTypeMap
+                .getSingleton()
+                .getExtensionFromMimeType(
+                    mimeType
+                )
 
-        return if (
-            mimeExtension.isNullOrBlank()
-        ) {
-            ""
-        } else {
-            ".$mimeExtension"
-        }
+        return mimeExtension
+            .orEmpty()
+            .ifBlank {
+                ""
+            }
+            .let { extension ->
+                if (extension.isBlank()) {
+                    ""
+                } else {
+                    ".$extension"
+                }
+            }
     }
 
     fun sanitiseFileName(
         fileName: String
     ): String {
-        val cleanedName = fileName
-            .replace(
-                Regex("[^A-Za-z0-9_-]"),
-                "_"
-            )
-            .trim('_')
+        val cleanedName =
+            fileName
+                .replace(
+                    Regex("[^A-Za-z0-9_-]"),
+                    "_"
+                )
+                .trim('_')
 
-        return if (
-            cleanedName.isBlank()
-        ) {
+        return cleanedName.ifBlank {
             "attachment"
-        } else {
-            cleanedName
         }
-    }
-
-    fun isImage(
-        context: Context,
-        uri: Uri
-    ): Boolean {
-        return getMimeType(
-            context,
-            uri
-        ).startsWith("image/")
-    }
-
-    fun isPdf(
-        context: Context,
-        uri: Uri
-    ): Boolean {
-        return getMimeType(
-            context,
-            uri
-        ) == "application/pdf"
     }
 
     fun deleteFile(
         file: File?
     ): Boolean {
-        return file?.takeIf { it.exists() }?.delete()
-            ?: false
+        return file != null &&
+                file.exists() &&
+                file.delete()
     }
 
-    fun deleteFileFromUri(
-        uri: Uri
+    fun deleteStoredFile(
+        context: Context,
+        uriString: String
     ): Boolean {
-        return try {
-            if (uri.scheme == "file") {
-                File(
-                    uri.path ?: return false
-                ).delete()
-            } else {
+        val uri =
+            uriString.toUri()
+
+        return when (uri.scheme) {
+            "file" -> {
+                val path =
+                    uri.path
+                        ?: return false
+
+                deleteFile(
+                    File(path)
+                )
+            }
+
+            "content" -> {
+                if (
+                    uri.authority ==
+                    "${context.packageName}.fileprovider"
+                ) {
+                    try {
+                        context.contentResolver.delete(
+                            uri,
+                            null,
+                            null
+                        ) > 0
+                    } catch (_: Exception) {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+
+            else -> {
                 false
             }
-        } catch (_: IOException) {
-            false
-        } catch (_: SecurityException) {
-            false
         }
     }
 }

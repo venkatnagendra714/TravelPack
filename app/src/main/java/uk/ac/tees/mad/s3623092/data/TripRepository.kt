@@ -10,45 +10,60 @@ class TripRepository(
     val allTrips: Flow<List<TripEntity>> =
         tripDao.getAllTrips()
 
-    suspend fun getTripById(
-        tripId: Long
-    ): TripEntity? {
-        return tripDao.getTripById(tripId)
-    }
-
     suspend fun insertTrip(
         trip: TripEntity
     ): Long {
-        return tripDao.insertTrip(trip)
+        return tripDao.insertTrip(
+            trip
+        )
     }
 
     suspend fun updateTrip(
         trip: TripEntity
     ) {
-        tripDao.updateTrip(trip)
+        tripDao.updateTrip(
+            trip
+        )
     }
 
     suspend fun deleteTrip(
         trip: TripEntity
     ) {
-        tripDao.deleteTrip(trip)
+        tripAttachmentDao.deleteAttachmentsForTrip(
+            trip.id
+        )
+
+        tripDao.deleteTrip(
+            trip
+        )
     }
 
     fun getAttachmentsForTrip(
         tripId: Long
     ): Flow<List<TripAttachmentEntity>> {
-        return tripAttachmentDao
-            .getAttachmentsForTrip(tripId)
+        return tripAttachmentDao.getAttachmentsForTrip(
+            tripId
+        )
+    }
+
+    suspend fun getAttachmentsForTripOnce(
+        tripId: Long
+    ): List<TripAttachmentEntity> {
+        return tripAttachmentDao.getAttachmentsForTripOnce(
+            tripId
+        )
     }
 
     suspend fun insertAttachments(
         attachments: List<TripAttachmentEntity>
     ) {
-        if (attachments.isNotEmpty()) {
-            tripAttachmentDao.insertAttachments(
-                attachments
-            )
+        if (attachments.isEmpty()) {
+            return
         }
+
+        tripAttachmentDao.insertAttachments(
+            attachments
+        )
     }
 
     suspend fun deleteAttachment(
@@ -59,36 +74,47 @@ class TripRepository(
         )
     }
 
-    suspend fun deleteAttachmentsForTrip(
-        tripId: Long
-    ) {
-        tripAttachmentDao
-            .deleteAttachmentsForTrip(tripId)
-    }
-
     fun getChecklistForTrip(
         tripId: Long
     ): Flow<List<ChecklistItemEntity>> {
-        return checklistItemDao
-            .getChecklistForTrip(tripId)
+        return checklistItemDao.getChecklistForTrip(
+            tripId
+        )
     }
 
     suspend fun insertChecklistItem(
         item: ChecklistItemEntity
     ): Long {
-        return checklistItemDao
-            .insertChecklistItem(item)
+        return checklistItemDao.insertChecklistItem(
+            item
+        )
+    }
+
+    suspend fun insertChecklistItems(
+        items: List<ChecklistItemEntity>
+    ) {
+        if (items.isEmpty()) {
+            return
+        }
+
+        checklistItemDao.insertChecklistItems(
+            items
+        )
     }
 
     suspend fun updateChecklistItem(
         item: ChecklistItemEntity
     ) {
-        checklistItemDao.updateChecklistItem(item)
+        checklistItemDao.updateChecklistItem(
+            item
+        )
     }
 
     suspend fun deleteChecklistItem(
         item: ChecklistItemEntity
     ) {
-        checklistItemDao.deleteChecklistItem(item)
+        checklistItemDao.deleteChecklistItem(
+            item
+        )
     }
 }

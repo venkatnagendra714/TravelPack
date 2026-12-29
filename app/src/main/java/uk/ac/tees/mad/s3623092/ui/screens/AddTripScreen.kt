@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -62,12 +61,12 @@ fun AddTripScreen(
     onRemoveAttachment: (AttachmentUiModel) -> Unit,
     onSaveTrip: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isEditing: Boolean = false
 ) {
     val documentPicker =
         rememberLauncherForActivityResult(
-            contract = ActivityResultContracts
-                .OpenMultipleDocuments()
+            contract = ActivityResultContracts.OpenMultipleDocuments()
         ) { selectedUris ->
             if (selectedUris.isNotEmpty()) {
                 onDocumentsSelected(selectedUris)
@@ -80,14 +79,38 @@ fun AddTripScreen(
     val validEndDate =
         TripDateUtils.isValidUserDate(endDate)
 
+    val startDateIsAllowed =
+        isEditing ||
+                (
+                        validStartDate &&
+                                TripDateUtils.isTodayOrLater(startDate)
+                        )
+
     val validDateRange =
-        if (validStartDate && validEndDate) {
-            TripDateUtils.isValidDateRange(
-                startDate,
-                endDate
-            )
-        } else {
-            false
+        validStartDate &&
+                validEndDate &&
+                TripDateUtils.isValidDateRange(
+                    startDate = startDate,
+                    endDate = endDate
+                )
+
+    val dateErrorMessage =
+        when {
+            validStartDate &&
+                    !isEditing &&
+                    !TripDateUtils.isTodayOrLater(startDate) -> {
+                "The start date cannot be before today."
+            }
+
+            validStartDate &&
+                    validEndDate &&
+                    !validDateRange -> {
+                "The end date must be on or after the start date."
+            }
+
+            else -> {
+                null
+            }
         }
 
     val canSave =
@@ -96,6 +119,7 @@ fun AddTripScreen(
                 toLocation.trim().isNotEmpty() &&
                 validStartDate &&
                 validEndDate &&
+                startDateIsAllowed &&
                 validDateRange &&
                 !isSaving
 
@@ -105,16 +129,18 @@ fun AddTripScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Add trip"
+                        text = if (isEditing) {
+                            "Edit trip"
+                        } else {
+                            "Add trip"
+                        }
                     )
                 },
                 navigationIcon = {
                     TextButton(
                         onClick = onCancel
                     ) {
-                        Text(
-                            text = "Back"
-                        )
+                        Text("Back")
                     }
                 }
             )
@@ -145,6 +171,9 @@ fun AddTripScreen(
                     label = {
                         Text("Trip name")
                     },
+                    placeholder = {
+                        Text("For example, Scotland holiday")
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -164,9 +193,7 @@ fun AddTripScreen(
                     onClick = onUseCurrentLocationForFrom,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Use current location for starting point"
-                    )
+                    Text("Use current location for starting point")
                 }
             }
 
@@ -184,9 +211,7 @@ fun AddTripScreen(
                     onClick = onUseCurrentLocationForTo,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Use current location for destination"
-                    )
+                    Text("Use current location for destination")
                 }
             }
 
@@ -206,14 +231,10 @@ fun AddTripScreen(
                 )
             }
 
-            if (
-                validStartDate &&
-                validEndDate &&
-                !validDateRange
-            ) {
+            if (!dateErrorMessage.isNullOrBlank()) {
                 item {
                     Text(
-                        text = "The end date must be on or after the start date.",
+                        text = dateErrorMessage,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -225,6 +246,9 @@ fun AddTripScreen(
                     onValueChange = onNotesChange,
                     label = {
                         Text("Notes")
+                    },
+                    placeholder = {
+                        Text("Add optional notes")
                     },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
@@ -266,27 +290,36 @@ fun AddTripScreen(
                 }
             }
 
-            items(
-                items = attachments,
-                key = { attachment ->
-                    attachment.id.toString() + attachment.uri
-                }
-            ) { attachment ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            if (attachments.isEmpty()) {
+                item {
                     Text(
-                        text = attachment.fileName,
-                        modifier = Modifier.weight(1f)
+                        text = "No photos or documents added yet.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    TextButton(
-                        onClick = {
-                            onRemoveAttachment(attachment)
-                        }
+                }
+            } else {
+                items(
+                    items = attachments,
+                    key = { attachment ->
+                        "${attachment.id}_${attachment.uri}"
+                    }
+                ) { attachment ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Remove")
+                        Text(
+                            text = attachment.fileName,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        TextButton(
+                            onClick = {
+                                onRemoveAttachment(attachment)
+                            }
+                        ) {
+                            Text("Remove")
+                        }
                     }
                 }
             }
@@ -305,10 +338,12 @@ fun AddTripScreen(
                 ) {
                     OutlinedTextField(
                         value = newChecklistItem,
-                        onValueChange =
-                            onNewChecklistItemChange,
+                        onValueChange = onNewChecklistItemChange,
                         label = {
                             Text("Checklist item")
+                        },
+                        placeholder = {
+                            Text("For example, pack passport")
                         },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -325,27 +360,36 @@ fun AddTripScreen(
                 }
             }
 
-            items(
-                items = checklistItems,
-                key = { item ->
-                    item
-                }
-            ) { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            if (checklistItems.isEmpty()) {
+                item {
                     Text(
-                        text = item,
-                        modifier = Modifier.weight(1f)
+                        text = "No checklist items added yet.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    TextButton(
-                        onClick = {
-                            onRemoveChecklistItem(item)
-                        }
+                }
+            } else {
+                items(
+                    items = checklistItems,
+                    key = { item ->
+                        item
+                    }
+                ) { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Remove")
+                        Text(
+                            text = item,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        TextButton(
+                            onClick = {
+                                onRemoveChecklistItem(item)
+                            }
+                        ) {
+                            Text("Remove")
+                        }
                     }
                 }
             }
@@ -368,6 +412,8 @@ fun AddTripScreen(
                     Text(
                         text = if (isSaving) {
                             "Saving..."
+                        } else if (isEditing) {
+                            "Update trip"
                         } else {
                             "Save trip"
                         }
@@ -391,6 +437,9 @@ private fun LocationInput(
             onValueChange = onValueChange,
             label = {
                 Text(label)
+            },
+            placeholder = {
+                Text("Enter a location")
             },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -420,8 +469,8 @@ private fun AddTripScreenPreview() {
             tripName = "Scotland Trip",
             fromLocation = "London",
             toLocation = "Edinburgh",
-            startDate = "10/12/2026",
-            endDate = "15/12/2026",
+            startDate = "10/12/2027",
+            endDate = "15/12/2027",
             notes = "Winter holiday",
             attachments = emptyList(),
             checklistItems = listOf(
@@ -446,7 +495,9 @@ private fun AddTripScreenPreview() {
             onDocumentsSelected = {},
             onRemoveAttachment = {},
             onSaveTrip = {},
-            onCancel = {}
+            onCancel = {},
+            modifier = Modifier,
+            isEditing = false
         )
     }
 }

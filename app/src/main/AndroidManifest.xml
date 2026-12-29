@@ -1,22 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet for weather, Places and location services -->
+    <!-- Internet access for Google Places and weather services -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Biometric authentication -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- Location for current-location selection -->
+    <!-- Current-location functionality -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!-- Camera for trip photos -->
+    <!-- Camera trip photos -->
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- Notifications on Android 13 and later -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The app can run without these hardware features -->
     <uses-feature
         android:name="android.hardware.fingerprint"
         android:required="false" />
@@ -33,6 +35,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TravelPack">
 
+        <!-- Google Maps and Places API key -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${MAPS_API_KEY}" />
@@ -43,15 +46,18 @@
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
         </activity>
 
+        <!-- Trip notification receiver -->
         <receiver
             android:name=".notifications.TripNotificationReceiver"
             android:exported="false" />
 
+        <!-- Secure FileProvider for private photos and documents -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

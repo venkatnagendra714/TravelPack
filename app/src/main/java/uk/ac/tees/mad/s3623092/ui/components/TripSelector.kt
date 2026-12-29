@@ -18,6 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import uk.ac.tees.mad.s3623092.ui.model.TripUiModel
 import uk.ac.tees.mad.s3623092.ui.theme.TravelPackTheme
+import uk.ac.tees.mad.s3623092.util.TripDateUtils
 
 @Composable
 fun TripSelector(
@@ -26,6 +27,13 @@ fun TripSelector(
     onTripSelected: (TripUiModel) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val upcomingTrips =
+        trips.filter { trip ->
+            TripDateUtils.isUpcoming(
+                trip.endDate
+            )
+        }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -35,12 +43,11 @@ fun TripSelector(
             style = MaterialTheme.typography.labelLarge
         )
 
-        if (trips.isEmpty()) {
+        if (upcomingTrips.isEmpty()) {
             Text(
-                text = "No trips available",
+                text = "No upcoming trips available.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme
-                    .onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
             LazyRow(
@@ -51,7 +58,7 @@ fun TripSelector(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(
-                    items = trips,
+                    items = upcomingTrips,
                     key = { trip ->
                         trip.id
                     }
@@ -76,8 +83,8 @@ fun TripSelector(
                         modifier = Modifier.padding(
                             vertical = 2.dp
                         ),
-                        colors = FilterChipDefaults
-                            .filterChipColors(
+                        colors =
+                            FilterChipDefaults.filterChipColors(
                                 selectedContainerColor =
                                     MaterialTheme.colorScheme.primary,
                                 selectedLabelColor =
@@ -96,24 +103,33 @@ fun TripSelector(
 )
 @Composable
 private fun TripSelectorPreview() {
-    val trips = listOf(
-        TripUiModel(
-            id = 1L,
-            name = "Scotland Trip",
-            fromLocation = "London",
-            toLocation = "Edinburgh",
-            startDate = "2026-12-10",
-            endDate = "2026-12-15"
-        ),
-        TripUiModel(
-            id = 2L,
-            name = "Paris Trip",
-            fromLocation = "London",
-            toLocation = "Paris",
-            startDate = "2027-01-10",
-            endDate = "2027-01-15"
+    val trips =
+        listOf(
+            TripUiModel(
+                id = 1L,
+                name = "Scotland Trip",
+                fromLocation = "London",
+                toLocation = "Edinburgh",
+                startDate = "10/12/2027",
+                endDate = "15/12/2027"
+            ),
+            TripUiModel(
+                id = 2L,
+                name = "Paris Trip",
+                fromLocation = "London",
+                toLocation = "Paris",
+                startDate = "10/01/2028",
+                endDate = "15/01/2028"
+            ),
+            TripUiModel(
+                id = 3L,
+                name = "Completed Trip",
+                fromLocation = "London",
+                toLocation = "Manchester",
+                startDate = "10/01/2026",
+                endDate = "15/01/2026"
+            )
         )
-    )
 
     TravelPackTheme {
         TripSelector(

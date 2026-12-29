@@ -1,14 +1,18 @@
 package uk.ac.tees.mad.s3623092.notifications
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import uk.ac.tees.mad.s3623092.R
+import androidx.core.content.ContextCompat
+import uk.ac.tees.mad.s3623092.MainActivity
 
 class TripNotificationReceiver : BroadcastReceiver() {
 
@@ -16,6 +20,25 @@ class TripNotificationReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent
     ) {
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val notificationManager =
+            NotificationManagerCompat.from(context)
+
+        if (
+            !notificationManager.areNotificationsEnabled()
+        ) {
+            return
+        }
+
         createNotificationChannel(context)
 
         val tripId =
@@ -34,6 +57,25 @@ class TripNotificationReceiver : BroadcastReceiver() {
                 TripNotificationScheduler.EXTRA_NOTIFICATION_MESSAGE
             ) ?: "You have an upcoming trip."
 
+        val openAppIntent =
+            Intent(
+                context,
+                MainActivity::class.java
+            ).apply {
+                flags =
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+
+        val openAppPendingIntent =
+            PendingIntent.getActivity(
+                context,
+                tripId.hashCode(),
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE
+            )
+
         val notification =
             NotificationCompat.Builder(
                 context,
@@ -48,47 +90,59 @@ class TripNotificationReceiver : BroadcastReceiver() {
                     NotificationCompat.BigTextStyle()
                         .bigText(message)
                 )
+                .setContentIntent(
+                    openAppPendingIntent
+                )
                 .setPriority(
                     NotificationCompat.PRIORITY_DEFAULT
+                )
+                .setCategory(
+                    NotificationCompat.CATEGORY_REMINDER
                 )
                 .setAutoCancel(true)
                 .build()
 
-        NotificationManagerCompat
-            .from(context)
-            .notify(
-                tripId.hashCode(),
-                notification
-            )
+        val notificationId =
+            31 * tripId.hashCode() +
+                    intent.action.hashCode()
+
+        notificationManager.notify(
+            notificationId,
+            notification
+        )
     }
 
     private fun createNotificationChannel(
         context: Context
     ) {
         if (
-            Build.VERSION.SDK_INT >=
-            Build.VERSION_CODES.O
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O
         ) {
-            val channel = NotificationChannel(
+            return
+        }
+
+        val channel =
+            NotificationChannel(
                 CHANNEL_ID,
                 "Trip reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description =
-                    "Notifications for upcoming trips."
+                    "Notifications for upcoming TravelPack trips."
             }
 
-            val manager =
-                context.getSystemService(
-                    Context.NOTIFICATION_SERVICE
-                ) as NotificationManager
+        val manager =
+            context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            ) as NotificationManager
 
-            manager.createNotificationChannel(channel)
-        }
+        manager.createNotificationChannel(
+            channel
+        )
     }
 
     companion object {
         private const val CHANNEL_ID =
-            "trip_reminders"
+            "travelpack_trip_reminders"
     }
 }

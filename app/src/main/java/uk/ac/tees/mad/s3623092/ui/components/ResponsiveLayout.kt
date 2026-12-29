@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,14 +27,16 @@ fun ResponsiveLayout(
         if (maxWidth >= 600.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement =
+                    Arrangement.spacedBy(16.dp)
             ) {
                 content()
             }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
             ) {
                 content()
             }
@@ -56,7 +56,8 @@ fun ResponsiveTwoPane(
         if (maxWidth >= 600.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement =
+                    Arrangement.spacedBy(16.dp)
             ) {
                 Box(
                     modifier = Modifier.weight(1f)
@@ -73,35 +74,13 @@ fun ResponsiveTwoPane(
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
             ) {
                 firstContent()
                 secondContent()
             }
         }
-    }
-}
-
-@Composable
-fun ResponsiveHorizontalSpacer(
-    modifier: Modifier = Modifier
-) {
-    Spacer(
-        modifier = modifier.width(16.dp)
-    )
-}
-
-@Composable
-fun ResponsiveHorizontalPadding(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        content()
     }
 }
 

@@ -2,7 +2,6 @@ package uk.ac.tees.mad.s3623092.weather
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +24,8 @@ class WeatherViewModel : ViewModel() {
 
     private var weatherJob: Job? = null
 
-    private var lastDestination = ""
+    private var lastDestination =
+        ""
 
     fun loadWeather(
         destination: String
@@ -53,38 +53,45 @@ class WeatherViewModel : ViewModel() {
             return
         }
 
-        lastDestination = cleanDestination
+        lastDestination =
+            cleanDestination
 
         weatherJob?.cancel()
 
-        weatherJob = viewModelScope.launch {
-            _uiState.value = WeatherUiState(
-                destination = cleanDestination,
-                isLoading = true
-            )
-
-            try {
-                val weather =
-                    repository.getWeather(
-                        cleanDestination
+        weatherJob =
+            viewModelScope.launch {
+                _uiState.value =
+                    WeatherUiState(
+                        destination = cleanDestination,
+                        isLoading = true
                     )
 
-                _uiState.value = WeatherUiState(
-                    destination = cleanDestination,
-                    isLoading = false,
-                    weather = weather
-                )
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (_: Exception) {
-                _uiState.value = WeatherUiState(
-                    destination = cleanDestination,
-                    isLoading = false,
-                    errorMessage =
-                        "Unable to load weather information."
-                )
+                try {
+                    val weather =
+                        repository.getWeather(
+                            cleanDestination
+                        )
+
+                    _uiState.value =
+                        WeatherUiState(
+                            destination = cleanDestination,
+                            isLoading = false,
+                            weather = weather
+                        )
+                } catch (
+                    exception: CancellationException
+                ) {
+                    throw exception
+                } catch (_: Exception) {
+                    _uiState.value =
+                        WeatherUiState(
+                            destination = cleanDestination,
+                            isLoading = false,
+                            errorMessage =
+                                "Unable to load weather information."
+                        )
+                }
             }
-        }
     }
 
     fun retry() {
@@ -102,14 +109,16 @@ class WeatherViewModel : ViewModel() {
 
     fun clearWeather() {
         weatherJob?.cancel()
+
         weatherJob = null
+
         lastDestination = ""
 
-        _uiState.value = WeatherUiState()
+        _uiState.value =
+            WeatherUiState()
     }
 
     override fun onCleared() {
         weatherJob?.cancel()
-        super.onCleared()
     }
 }

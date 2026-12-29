@@ -26,79 +26,108 @@ abstract class TravelPackDatabase : RoomDatabase() {
 
     companion object {
 
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    "ALTER TABLE trips ADD COLUMN photoUri TEXT"
-                )
-            }
-        }
+        private const val DATABASE_NAME =
+            "travelpack_database"
 
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS trip_attachments (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        tripId INTEGER NOT NULL,
-                        uri TEXT NOT NULL,
-                        fileName TEXT NOT NULL,
-                        mimeType TEXT NOT NULL,
-                        FOREIGN KEY(tripId) REFERENCES trips(id)
-                            ON UPDATE NO ACTION ON DELETE CASCADE
+        private val MIGRATION_1_2 =
+            object : Migration(1, 2) {
+                override fun migrate(
+                    db: SupportSQLiteDatabase
+                ) {
+                    db.execSQL(
+                        """
+                        ALTER TABLE trips
+                        ADD COLUMN photoUri TEXT
+                        """.trimIndent()
                     )
-                    """.trimIndent()
-                )
-
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS " +
-                            "index_trip_attachments_tripId " +
-                            "ON trip_attachments(tripId)"
-                )
+                }
             }
-        }
 
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS checklist_items (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        tripId INTEGER NOT NULL,
-                        title TEXT NOT NULL,
-                        isCompleted INTEGER NOT NULL DEFAULT 0,
-                        FOREIGN KEY(tripId) REFERENCES trips(id)
-                            ON UPDATE NO ACTION ON DELETE CASCADE
+        private val MIGRATION_2_3 =
+            object : Migration(2, 3) {
+                override fun migrate(
+                    db: SupportSQLiteDatabase
+                ) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS trip_attachments (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            tripId INTEGER NOT NULL,
+                            uri TEXT NOT NULL,
+                            fileName TEXT NOT NULL,
+                            mimeType TEXT NOT NULL,
+                            FOREIGN KEY(tripId)
+                                REFERENCES trips(id)
+                                ON UPDATE NO ACTION
+                                ON DELETE CASCADE
+                        )
+                        """.trimIndent()
                     )
-                    """.trimIndent()
-                )
 
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS " +
-                            "index_checklist_items_tripId " +
-                            "ON checklist_items(tripId)"
-                )
+                    db.execSQL(
+                        """
+                        CREATE INDEX IF NOT EXISTS
+                        index_trip_attachments_tripId
+                        ON trip_attachments(tripId)
+                        """.trimIndent()
+                    )
+                }
             }
-        }
+
+        private val MIGRATION_3_4 =
+            object : Migration(3, 4) {
+                override fun migrate(
+                    db: SupportSQLiteDatabase
+                ) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS checklist_items (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            tripId INTEGER NOT NULL,
+                            title TEXT NOT NULL,
+                            isCompleted INTEGER NOT NULL DEFAULT 0,
+                            FOREIGN KEY(tripId)
+                                REFERENCES trips(id)
+                                ON UPDATE NO ACTION
+                                ON DELETE CASCADE
+                        )
+                        """.trimIndent()
+                    )
+
+                    db.execSQL(
+                        """
+                        CREATE INDEX IF NOT EXISTS
+                        index_checklist_items_tripId
+                        ON checklist_items(tripId)
+                        """.trimIndent()
+                    )
+                }
+            }
 
         @Volatile
-        private var INSTANCE: TravelPackDatabase? = null
+        private var instance: TravelPackDatabase? = null
 
-        fun getDatabase(context: Context): TravelPackDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    TravelPackDatabase::class.java,
-                    "travelpack_database"
-                )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4
-                    )
-                    .build()
-                    .also { INSTANCE = it }
-            }
+        fun getDatabase(
+            context: Context
+        ): TravelPackDatabase {
+            return instance
+                ?: synchronized(this) {
+                    instance
+                        ?: Room.databaseBuilder(
+                            context.applicationContext,
+                            TravelPackDatabase::class.java,
+                            DATABASE_NAME
+                        )
+                            .addMigrations(
+                                MIGRATION_1_2,
+                                MIGRATION_2_3,
+                                MIGRATION_3_4
+                            )
+                            .build()
+                            .also { database ->
+                                instance = database
+                            }
+                }
         }
     }
 }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -54,7 +55,7 @@ class MainActivity : FragmentActivity() {
     private val tripViewModel: TripViewModel by viewModels()
     private val weatherViewModel: WeatherViewModel by viewModels()
 
-    private lateinit var placesClient: PlacesClient
+    private var placesClient: PlacesClient? = null
 
     private var isAuthenticating by mutableStateOf(false)
     private var authenticationError by mutableStateOf<String?>(null)
@@ -63,12 +64,10 @@ class MainActivity : FragmentActivity() {
         registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) {
-            // Permission result is handled silently.
+            // Notification permission is optional.
         }
 
-    override fun onCreate(
-        savedInstanceState: Bundle?
-    ) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         initialisePlaces()
@@ -81,34 +80,34 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun initialisePlaces() {
-        val applicationInfo =
-            packageManager.getApplicationInfo(
-                packageName,
-                PackageManager.GET_META_DATA
-            )
+        val applicationInfo = packageManager.getApplicationInfo(
+            packageName,
+            PackageManager.GET_META_DATA
+        )
 
-        val apiKey =
-            applicationInfo.metaData
-                ?.getString(
-                    "com.google.android.geo.API_KEY"
-                )
-                .orEmpty()
+        val apiKey = applicationInfo.metaData
+            ?.getString("com.google.android.geo.API_KEY")
+            .orEmpty()
 
         if (apiKey.isBlank()) {
-            throw IllegalStateException(
-                "MAPS_API_KEY is missing from local.properties."
-            )
+            placesClient = null
+            return
         }
 
-        if (!Places.isInitialized()) {
-            Places.initializeWithNewPlacesApiEnabled(
-                applicationContext,
-                apiKey
-            )
-        }
+        try {
+            if (!Places.isInitialized()) {
+                Places.initializeWithNewPlacesApiEnabled(
+                    applicationContext,
+                    apiKey
+                )
+            }
 
-        placesClient = Places.createClient(this)
+            placesClient = Places.createClient(this)
+        } catch (_: Exception) {
+            placesClient = null
+        }
     }
+
     @Composable
     private fun TravelPackContent() {
         val context = LocalContext.current
@@ -116,22 +115,27 @@ class MainActivity : FragmentActivity() {
 
         val tripEntities by tripViewModel.trips.collectAsState()
 
-        val orderedTripEntities = remember(
-            tripEntities
-        ) {
+        /*
+         * Ascending order places the nearest trip first.
+         */
+        val orderedTripEntities = remember(tripEntities) {
             tripEntities.sortedWith { first, second ->
                 TripDateUtils.compareDates(
-                    second.startDate,
-                    first.startDate
+                    first.startDate,
+                    second.startDate
                 )
             }
         }
 
-        val trips = remember(
-            orderedTripEntities
-        ) {
-            orderedTripEntities.map {
-                it.toUiModel()
+        val allTrips = remember(orderedTripEntities) {
+            orderedTripEntities.map { entity ->
+                entity.toUiModel()
+            }
+        }
+
+        val upcomingTrips = remember(allTrips) {
+            allTrips.filter { trip ->
+                TripDateUtils.isUpcoming(trip.endDate)
             }
         }
 
@@ -140,88 +144,67 @@ class MainActivity : FragmentActivity() {
         }
 
         var selectedDashboardTabName by rememberSaveable {
-            mutableStateOf(
-                DashboardTab.OVERVIEW.name
-            )
+            mutableStateOf(DashboardTab.OVERVIEW.name)
         }
 
         val selectedDashboardTab =
             runCatching {
-                DashboardTab.valueOf(
-                    selectedDashboardTabName
-                )
-            }.getOrDefault(
-                DashboardTab.OVERVIEW
-            )
+                DashboardTab.valueOf(selectedDashboardTabName)
+            }.getOrDefault(DashboardTab.OVERVIEW)
 
-        LaunchedEffect(
-            orderedTripEntities
-        ) {
+        LaunchedEffect(upcomingTrips) {
             val selectedStillExists =
                 selectedTripId != null &&
-                        orderedTripEntities.any {
-                            it.id == selectedTripId
+                        upcomingTrips.any { trip ->
+                            trip.id == selectedTripId
                         }
 
             if (!selectedStillExists) {
-                selectedTripId =
-                    orderedTripEntities
-                        .firstOrNull()
-                        ?.id
+                selectedTripId = upcomingTrips
+                    .firstOrNull()
+                    ?.id
             }
         }
 
-        val selectedTripEntity =
-            orderedTripEntities.firstOrNull {
-                it.id == selectedTripId
-            }
+        val selectedTrip = upcomingTrips.firstOrNull { trip ->
+            trip.id == selectedTripId
+        }
 
-        val selectedTripUiModel =
-            selectedTripEntity?.toUiModel()
+        val attachmentFlow = remember(selectedTripId) {
+            tripViewModel.attachmentsForTrip(
+                selectedTripId ?: 0L
+            )
+        }
 
-        val attachmentFlow =
-            remember(selectedTripId) {
-                tripViewModel.attachmentsForTrip(
-                    selectedTripId ?: 0L
-                )
-            }
+        val checklistFlow = remember(selectedTripId) {
+            tripViewModel.checklistForTrip(
+                selectedTripId ?: 0L
+            )
+        }
 
-        val checklistFlow =
-            remember(selectedTripId) {
-                tripViewModel.checklistForTrip(
-                    selectedTripId ?: 0L
-                )
-            }
-
-        val selectedAttachments by
-        attachmentFlow.collectAsState(
+        val selectedAttachments by attachmentFlow.collectAsState(
             initial = emptyList()
         )
 
-        val selectedChecklist by
-        checklistFlow.collectAsState(
+        val selectedChecklist by checklistFlow.collectAsState(
             initial = emptyList()
         )
 
-        val weatherState by
-        weatherViewModel.uiState.collectAsState()
+        val weatherState by weatherViewModel.uiState.collectAsState()
 
         LaunchedEffect(
-            selectedTripUiModel?.id,
-            selectedTripUiModel?.toLocation
+            selectedTrip?.id,
+            selectedTrip?.toLocation
         ) {
-            val destination =
-                selectedTripUiModel
-                    ?.toLocation
-                    ?.trim()
-                    .orEmpty()
+            val destination = selectedTrip
+                ?.toLocation
+                ?.trim()
+                .orEmpty()
 
             if (destination.isBlank()) {
                 weatherViewModel.clearWeather()
             } else {
-                weatherViewModel.loadWeather(
-                    destination
-                )
+                weatherViewModel.loadWeather(destination)
             }
         }
 
@@ -254,15 +237,11 @@ class MainActivity : FragmentActivity() {
         }
 
         var formChecklistItems by remember {
-            mutableStateOf<List<String>>(
-                emptyList()
-            )
+            mutableStateOf<List<String>>(emptyList())
         }
 
         var formAttachments by remember {
-            mutableStateOf<List<AttachmentUiModel>>(
-                emptyList()
-            )
+            mutableStateOf<List<AttachmentUiModel>>(emptyList())
         }
 
         var formErrorMessage by remember {
@@ -274,38 +253,26 @@ class MainActivity : FragmentActivity() {
         }
 
         var manageTabName by rememberSaveable {
-            mutableStateOf(
-                TripListTab.UPCOMING.name
-            )
+            mutableStateOf(TripListTab.UPCOMING.name)
         }
 
         val manageTab =
             runCatching {
-                TripListTab.valueOf(
-                    manageTabName
-                )
-            }.getOrDefault(
-                TripListTab.UPCOMING
-            )
+                TripListTab.valueOf(manageTabName)
+            }.getOrDefault(TripListTab.UPCOMING)
 
         var manageSearchQuery by rememberSaveable {
             mutableStateOf("")
         }
 
         var manageSortName by rememberSaveable {
-            mutableStateOf(
-                TripSortOption.START_DATE.name
-            )
+            mutableStateOf(TripSortOption.START_DATE.name)
         }
 
         val manageSortOption =
             runCatching {
-                TripSortOption.valueOf(
-                    manageSortName
-                )
-            }.getOrDefault(
-                TripSortOption.START_DATE
-            )
+                TripSortOption.valueOf(manageSortName)
+            }.getOrDefault(TripSortOption.START_DATE)
 
         var pendingCameraUri by remember {
             mutableStateOf<Uri?>(null)
@@ -319,56 +286,42 @@ class MainActivity : FragmentActivity() {
             rememberLauncherForActivityResult(
                 ActivityResultContracts.TakePicture()
             ) { successful ->
-                val capturedUri =
-                    pendingCameraUri
+                val capturedUri = pendingCameraUri
 
-                if (
-                    successful &&
-                    capturedUri != null
-                ) {
-                    val attachment =
-                        AttachmentUiModel(
-                            id = 0L,
-                            uri = capturedUri.toString(),
-                            fileName =
-                                TripFileUtils.getFileName(
-                                    context,
-                                    capturedUri
-                                ),
-                            mimeType = "image/jpeg"
-                        )
+                if (successful && capturedUri != null) {
+                    val attachment = AttachmentUiModel(
+                        id = 0L,
+                        uri = capturedUri.toString(),
+                        fileName = TripFileUtils.getFileName(
+                            context,
+                            capturedUri
+                        ),
+                        mimeType = "image/jpeg"
+                    )
 
-                    formAttachments =
-                        (
-                                formAttachments + attachment
-                                ).distinctBy {
-                                it.uri
-                            }
+                    formAttachments = (
+                            formAttachments + attachment
+                            ).distinctBy { it.uri }
                 }
 
                 pendingCameraUri = null
             }
 
-        var launchCamera: (() -> Unit)? = null
+        lateinit var launchCamera: () -> Unit
 
         val cameraPermissionLauncher =
             rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
                 if (granted) {
-                    launchCamera?.invoke()
-                } else {
-                    formErrorMessage =
-                        "Camera permission is required."
+                    launchCamera()
                 }
             }
 
         launchCamera = {
             try {
                 val imageFile =
-                    TripFileUtils.createCameraImageFile(
-                        context
-                    )
+                    TripFileUtils.createCameraImageFile(context)
 
                 val imageUri =
                     TripFileUtils.getFileProviderUri(
@@ -379,36 +332,22 @@ class MainActivity : FragmentActivity() {
                 pendingCameraUri = imageUri
                 cameraLauncher.launch(imageUri)
             } catch (_: Exception) {
-                formErrorMessage =
-                    "Unable to open the camera."
+                // Camera failure is handled silently.
             }
         }
 
-        val locationClient =
-            remember {
-                LocationServices
-                    .getFusedLocationProviderClient(
-                        context
-                    )
-            }
+        val locationClient = remember {
+            LocationServices.getFusedLocationProviderClient(context)
+        }
 
-        var fetchCurrentLocation: (() -> Unit)? =
-            null
+        lateinit var fetchCurrentLocation: () -> Unit
 
         val locationPermissionLauncher =
             rememberLauncherForActivityResult(
-                ActivityResultContracts
-                    .RequestMultiplePermissions()
-            ) { permissions ->
-                if (
-                    permissions.values.any {
-                        it
-                    }
-                ) {
-                    fetchCurrentLocation?.invoke()
-                } else {
-                    formErrorMessage =
-                        "Location permission is required."
+                ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                if (LocationUtils.hasLocationPermission(context)) {
+                    fetchCurrentLocation()
                 }
             }
 
@@ -419,15 +358,10 @@ class MainActivity : FragmentActivity() {
                 onSuccess = { location ->
                     coroutineScope.launch {
                         val address =
-                            LocationUtils
-                                .getAddressFromLocation(
-                                    context,
-                                    location
-                                )
-                                ?: LocationUtils
-                                    .formatCoordinates(
-                                        location
-                                    )
+                            LocationUtils.getAddressFromLocation(
+                                context = context,
+                                location = location
+                            ) ?: LocationUtils.formatCoordinates(location)
 
                         when (locationTarget) {
                             LocationTarget.FROM -> {
@@ -442,26 +376,19 @@ class MainActivity : FragmentActivity() {
                         }
 
                         locationTarget = null
-                        formErrorMessage = null
                     }
                 },
-                onError = { message ->
-                    formErrorMessage = message
+                onError = {
+                    // Location failure is handled silently.
                 }
             )
         }
 
-        fun requestCurrentLocation(
-            target: LocationTarget
-        ) {
+        fun requestCurrentLocation(target: LocationTarget) {
             locationTarget = target
 
-            if (
-                LocationUtils.hasLocationPermission(
-                    context
-                )
-            ) {
-                fetchCurrentLocation?.invoke()
+            if (LocationUtils.hasLocationPermission(context)) {
+                fetchCurrentLocation()
             } else {
                 locationPermissionLauncher.launch(
                     arrayOf(
@@ -472,62 +399,70 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        fun addSelectedDocuments(
-            uris: List<Uri>
-        ) {
-            uris.forEach { uri ->
+        fun addSelectedDocuments(uris: List<Uri>) {
+            val newAttachments = uris.mapNotNull { uri ->
                 try {
-                    context.contentResolver
-                        .takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    val privateFile =
+                        TripFileUtils.copyUriToPrivateStorage(
+                            context,
+                            uri
+                        ) ?: return@mapNotNull null
+
+                    val privateUri =
+                        TripFileUtils.getFileProviderUri(
+                            context,
+                            privateFile
                         )
+
+                    AttachmentUiModel(
+                        id = 0L,
+                        uri = privateUri.toString(),
+                        fileName = TripFileUtils.getFileName(
+                            context,
+                            uri
+                        ),
+                        mimeType = TripFileUtils.getMimeType(
+                            context,
+                            uri
+                        )
+                    )
                 } catch (_: Exception) {
-                    // Some providers do not support persistence.
+                    null
                 }
             }
 
-            val newAttachments =
-                uris.map { uri ->
-                    AttachmentUiModel(
-                        id = 0L,
-                        uri = uri.toString(),
-                        fileName =
-                            TripFileUtils.getFileName(
-                                context,
-                                uri
-                            ),
-                        mimeType =
-                            TripFileUtils.getMimeType(
-                                context,
-                                uri
-                            )
-                    )
-                }
-
-            formAttachments =
-                (
-                        formAttachments + newAttachments
-                        ).distinctBy {
-                        it.uri
-                    }
+            formAttachments = (
+                    formAttachments + newAttachments
+                    ).distinctBy { it.uri }
         }
 
         fun saveTrip(
             editingTripId: Long?,
             onFinished: () -> Unit
         ) {
+            val cleanName = formTripName.trim()
+            val cleanFrom = formFromLocation.trim()
+            val cleanTo = formToLocation.trim()
+
+            if (
+                cleanName.isBlank() ||
+                cleanFrom.isBlank() ||
+                cleanTo.isBlank()
+            ) {
+                formErrorMessage =
+                    "Complete the trip name and locations."
+                return
+            }
+
             val storedStartDate =
-                TripDateUtils
-                    .convertUserDateToStorage(
-                        formStartDate
-                    )
+                TripDateUtils.convertUserDateToStorage(
+                    formStartDate
+                )
 
             val storedEndDate =
-                TripDateUtils
-                    .convertUserDateToStorage(
-                        formEndDate
-                    )
+                TripDateUtils.convertUserDateToStorage(
+                    formEndDate
+                )
 
             if (
                 storedStartDate == null ||
@@ -535,6 +470,15 @@ class MainActivity : FragmentActivity() {
             ) {
                 formErrorMessage =
                     "Enter valid dates in DD/MM/YYYY format."
+                return
+            }
+
+            if (
+                editingTripId == null &&
+                !TripDateUtils.isTodayOrLater(formStartDate)
+            ) {
+                formErrorMessage =
+                    "The trip start date cannot be before today."
                 return
             }
 
@@ -552,46 +496,37 @@ class MainActivity : FragmentActivity() {
             formIsSaving = true
             formErrorMessage = null
 
-            val trip =
-                TripEntity(
-                    id = editingTripId ?: 0L,
-                    name = formTripName.trim(),
-                    fromLocation =
-                        formFromLocation.trim(),
-                    toLocation =
-                        formToLocation.trim(),
-                    startDate = storedStartDate,
-                    endDate = storedEndDate,
-                    notes = formNotes.trim(),
-                    photoUri =
-                        formAttachments
-                            .firstOrNull {
-                                it.isImage
-                            }
-                            ?.uri
-                )
+            val trip = TripEntity(
+                id = editingTripId ?: 0L,
+                name = cleanName,
+                fromLocation = cleanFrom,
+                toLocation = cleanTo,
+                startDate = storedStartDate,
+                endDate = storedEndDate,
+                notes = formNotes.trim(),
+                photoUri = formAttachments
+                    .firstOrNull { attachment ->
+                        attachment.isImage
+                    }
+                    ?.uri
+            )
 
-            val attachments =
-                formAttachments.map {
-                    TripAttachmentEntity(
-                        id = 0L,
-                        tripId = 0L,
-                        uri = it.uri,
-                        fileName = it.fileName,
-                        mimeType = it.mimeType
-                    )
-                }
+            val attachments = formAttachments.map { attachment ->
+                TripAttachmentEntity(
+                    id = 0L,
+                    tripId = 0L,
+                    uri = attachment.uri,
+                    fileName = attachment.fileName,
+                    mimeType = attachment.mimeType
+                )
+            }
 
             if (editingTripId == null) {
                 val checklistItems =
-                    formChecklistItems.mapNotNull {
-                            title ->
-                        val cleanTitle =
-                            title.trim()
+                    formChecklistItems.mapNotNull { title ->
+                        val cleanTitle = title.trim()
 
-                        if (
-                            cleanTitle.isBlank()
-                        ) {
+                        if (cleanTitle.isBlank()) {
                             null
                         } else {
                             ChecklistItemEntity(
@@ -603,21 +538,19 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                tripViewModel
-                    .saveTripWithAttachmentsAndChecklist(
-                        trip = trip,
-                        attachments = attachments,
-                        checklistItems = checklistItems
-                    )
+                tripViewModel.saveTripWithAttachmentsAndChecklist(
+                    trip = trip,
+                    attachments = attachments,
+                    checklistItems = checklistItems
+                )
             } else {
                 tripViewModel.updateTrip(trip)
 
                 val newAttachments =
-                    attachments.filter {
-                        it.uri !in selectedAttachments
-                            .map { saved ->
-                                saved.uri
-                            }
+                    attachments.filter { attachment ->
+                        selectedAttachments.none { saved ->
+                            saved.uri == attachment.uri
+                        }
                     }
 
                 tripViewModel.addAttachments(
@@ -654,15 +587,14 @@ class MainActivity : FragmentActivity() {
             },
             dashboardContent = { onAddTrip, onManageTrips ->
                 DashboardScreen(
-                    trips = trips,
+                    trips = upcomingTrips,
                     selectedTripId = selectedTripId,
                     selectedTab = selectedDashboardTab,
                     onTripSelected = { trip ->
                         selectedTripId = trip.id
                     },
                     onTabSelected = { tab ->
-                        selectedDashboardTabName =
-                            tab.name
+                        selectedDashboardTabName = tab.name
                     },
                     onAddTrip = {
                         formTripName = ""
@@ -671,31 +603,29 @@ class MainActivity : FragmentActivity() {
                         formStartDate = ""
                         formEndDate = ""
                         formNotes = ""
+                        newChecklistTitle = ""
                         formChecklistItems = emptyList()
                         formAttachments = emptyList()
                         formErrorMessage = null
+                        formIsSaving = false
 
                         onAddTrip()
                     },
                     onManageTrips = onManageTrips,
-                    checklistItems =
-                        selectedChecklist.map {
-                            ChecklistUiModel(
-                                id = it.id,
-                                tripId = it.tripId,
-                                title = it.title,
-                                isCompleted =
-                                    it.isCompleted
-                            )
-                        },
-                    newChecklistItemTitle =
-                        newChecklistTitle,
+                    checklistItems = selectedChecklist.map { item ->
+                        ChecklistUiModel(
+                            id = item.id,
+                            tripId = item.tripId,
+                            title = item.title,
+                            isCompleted = item.isCompleted
+                        )
+                    },
+                    newChecklistItemTitle = newChecklistTitle,
                     onNewChecklistItemTitleChange = {
                         newChecklistTitle = it
                     },
                     onAddChecklistItem = {
-                        val cleanTitle =
-                            newChecklistTitle.trim()
+                        val cleanTitle = newChecklistTitle.trim()
 
                         if (
                             selectedTripId != null &&
@@ -715,8 +645,7 @@ class MainActivity : FragmentActivity() {
                                 id = item.id,
                                 tripId = item.tripId,
                                 title = item.title,
-                                isCompleted =
-                                    !item.isCompleted
+                                isCompleted = !item.isCompleted
                             )
                         )
                     },
@@ -726,55 +655,58 @@ class MainActivity : FragmentActivity() {
                                 id = item.id,
                                 tripId = item.tripId,
                                 title = item.title,
-                                isCompleted =
-                                    item.isCompleted
+                                isCompleted = item.isCompleted
                             )
                         )
                     },
-                    attachments =
-                        selectedAttachments.map {
-                            AttachmentUiModel(
-                                id = it.id,
-                                uri = it.uri,
-                                fileName = it.fileName,
-                                mimeType = it.mimeType
-                            )
-                        },
+                    attachments = selectedAttachments.map { attachment ->
+                        AttachmentUiModel(
+                            id = attachment.id,
+                            uri = attachment.uri,
+                            fileName = attachment.fileName,
+                            mimeType = attachment.mimeType
+                        )
+                    },
                     onAttachmentsSelected = { uris ->
                         val tripId = selectedTripId
 
                         if (tripId != null) {
-                            uris.forEach { uri ->
-                                try {
-                                    context.contentResolver
-                                        .takePersistableUriPermission(
-                                            uri,
-                                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                        )
-                                } catch (_: Exception) {
-                                    // Provider may not support persistence.
-                                }
-                            }
-
                             val attachments =
-                                uris.map { uri ->
-                                    TripAttachmentEntity(
-                                        id = 0L,
-                                        tripId = tripId,
-                                        uri = uri.toString(),
-                                        fileName =
+                                uris.mapNotNull { uri ->
+                                    try {
+                                        val privateFile =
                                             TripFileUtils
-                                                .getFileName(
-                                                    context,
-                                                    uri
-                                                ),
-                                        mimeType =
-                                            TripFileUtils
-                                                .getMimeType(
+                                                .copyUriToPrivateStorage(
                                                     context,
                                                     uri
                                                 )
-                                    )
+                                                ?: return@mapNotNull null
+
+                                        val privateUri =
+                                            TripFileUtils
+                                                .getFileProviderUri(
+                                                    context,
+                                                    privateFile
+                                                )
+
+                                        TripAttachmentEntity(
+                                            id = 0L,
+                                            tripId = tripId,
+                                            uri = privateUri.toString(),
+                                            fileName =
+                                                TripFileUtils.getFileName(
+                                                    context,
+                                                    uri
+                                                ),
+                                            mimeType =
+                                                TripFileUtils.getMimeType(
+                                                    context,
+                                                    uri
+                                                )
+                                        )
+                                    } catch (_: Exception) {
+                                        null
+                                    }
                                 }
 
                             tripViewModel.addAttachments(
@@ -792,8 +724,8 @@ class MainActivity : FragmentActivity() {
                     },
                     onDeleteAttachment = { attachment ->
                         val databaseAttachment =
-                            selectedAttachments.firstOrNull {
-                                it.id == attachment.id
+                            selectedAttachments.firstOrNull { saved ->
+                                saved.id == attachment.id
                             }
 
                         if (databaseAttachment != null) {
@@ -809,9 +741,9 @@ class MainActivity : FragmentActivity() {
                 )
             },
             addTripContent = { onBack, editingTripId ->
-                val editingEntity =
-                    orderedTripEntities.firstOrNull {
-                        it.id == editingTripId
+                val editingEntity: TripEntity? =
+                    orderedTripEntities.firstOrNull { entity: TripEntity ->
+                        entity.id == editingTripId
                     }
 
                 val editAttachmentFlow =
@@ -821,8 +753,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
-                val editAttachments by
-                editAttachmentFlow.collectAsState(
+                val editAttachments by editAttachmentFlow.collectAsState(
                     initial = emptyList()
                 )
 
@@ -838,35 +769,32 @@ class MainActivity : FragmentActivity() {
                         formStartDate = ""
                         formEndDate = ""
                         formNotes = ""
+                        newChecklistTitle = ""
                         formChecklistItems = emptyList()
                         formAttachments = emptyList()
                     } else {
-                        formTripName =
-                            editingEntity.name
+                        formTripName = editingEntity.name
                         formFromLocation =
                             editingEntity.fromLocation
                         formToLocation =
                             editingEntity.toLocation
                         formStartDate =
-                            TripDateUtils
-                                .convertStorageDateToUser(
-                                    editingEntity.startDate
-                                )
+                            TripDateUtils.convertStorageDateToUser(
+                                editingEntity.startDate
+                            )
                         formEndDate =
-                            TripDateUtils
-                                .convertStorageDateToUser(
-                                    editingEntity.endDate
-                                )
-                        formNotes =
-                            editingEntity.notes
+                            TripDateUtils.convertStorageDateToUser(
+                                editingEntity.endDate
+                            )
+                        formNotes = editingEntity.notes
 
                         formAttachments =
-                            editAttachments.map {
+                            editAttachments.map { attachment ->
                                 AttachmentUiModel(
-                                    id = it.id,
-                                    uri = it.uri,
-                                    fileName = it.fileName,
-                                    mimeType = it.mimeType
+                                    id = attachment.id,
+                                    uri = attachment.uri,
+                                    fileName = attachment.fileName,
+                                    mimeType = attachment.mimeType
                                 )
                             }
                     }
@@ -885,6 +813,7 @@ class MainActivity : FragmentActivity() {
                     newChecklistItem = newChecklistTitle,
                     isSaving = formIsSaving,
                     errorMessage = formErrorMessage,
+                    isEditing = editingTripId != null,
                     onTripNameChange = {
                         formTripName = it
                     },
@@ -910,12 +839,9 @@ class MainActivity : FragmentActivity() {
                         val cleanTitle =
                             newChecklistTitle.trim()
 
-                        if (
-                            cleanTitle.isNotBlank()
-                        ) {
+                        if (cleanTitle.isNotBlank()) {
                             formChecklistItems =
-                                formChecklistItems +
-                                        cleanTitle
+                                formChecklistItems + cleanTitle
 
                             newChecklistTitle = ""
                         }
@@ -944,7 +870,7 @@ class MainActivity : FragmentActivity() {
                             ) == PackageManager.PERMISSION_GRANTED
 
                         if (hasCameraPermission) {
-                            launchCamera?.invoke()
+                            launchCamera()
                         } else {
                             cameraPermissionLauncher.launch(
                                 Manifest.permission.CAMERA
@@ -971,7 +897,7 @@ class MainActivity : FragmentActivity() {
             },
             manageTripsContent = { onBack, onEditTrip ->
                 ManageTripsScreen(
-                    trips = trips,
+                    trips = allTrips,
                     selectedTab = manageTab,
                     searchQuery = manageSearchQuery,
                     sortOption = manageSortOption,
@@ -992,14 +918,10 @@ class MainActivity : FragmentActivity() {
                             TripEntity(
                                 id = trip.id,
                                 name = trip.name,
-                                fromLocation =
-                                    trip.fromLocation,
-                                toLocation =
-                                    trip.toLocation,
-                                startDate =
-                                    trip.startDate,
-                                endDate =
-                                    trip.endDate,
+                                fromLocation = trip.fromLocation,
+                                toLocation = trip.toLocation,
+                                startDate = trip.startDate,
+                                endDate = trip.endDate,
                                 notes = trip.notes,
                                 photoUri = trip.photoUri
                             )
@@ -1014,71 +936,58 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun authenticateUser(
-        onSuccess: () -> Unit
-    ) {
+    private fun authenticateUser(onSuccess: () -> Unit) {
         isAuthenticating = true
         authenticationError = null
 
-        val biometricManager =
-            BiometricManager.from(this)
+        val biometricManager = BiometricManager.from(this)
 
-        val result =
-            biometricManager.canAuthenticate(
-                BiometricManager.Authenticators
-                    .BIOMETRIC_STRONG
-            )
+        val result = biometricManager.canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        )
 
-        if (
-            result !=
-            BiometricManager.BIOMETRIC_SUCCESS
-        ) {
+        if (result != BiometricManager.BIOMETRIC_SUCCESS) {
             isAuthenticating = false
             authenticationError =
                 "Biometric authentication is not available."
             return
         }
 
-        val executor =
-            ContextCompat.getMainExecutor(this)
+        val executor = ContextCompat.getMainExecutor(this)
 
-        val prompt =
-            BiometricPrompt(
-                this,
-                executor,
-                object :
-                    BiometricPrompt.AuthenticationCallback() {
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
 
-                    override fun onAuthenticationSucceeded(
-                        result: BiometricPrompt.AuthenticationResult
-                    ) {
-                        isAuthenticating = false
-                        authenticationError = null
-                        onSuccess()
-                    }
-
-                    override fun onAuthenticationError(
-                        errorCode: Int,
-                        errString: CharSequence
-                    ) {
-                        isAuthenticating = false
-                        authenticationError =
-                            errString.toString()
-                    }
-
-                    override fun onAuthenticationFailed() {
-                        authenticationError =
-                            "Authentication failed. Try again."
-                    }
+                override fun onAuthenticationSucceeded(
+                    result: BiometricPrompt.AuthenticationResult
+                ) {
+                    isAuthenticating = false
+                    authenticationError = null
+                    onSuccess()
                 }
-            )
+
+                override fun onAuthenticationError(
+                    errorCode: Int,
+                    errString: CharSequence
+                ) {
+                    isAuthenticating = false
+                    authenticationError =
+                        errString.toString()
+                }
+
+                override fun onAuthenticationFailed() {
+                    authenticationError =
+                        "Authentication failed. Try again."
+                }
+            }
+        )
 
         val promptInfo =
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock TravelPack")
-                .setSubtitle(
-                    "Authenticate to view your trips"
-                )
+                .setSubtitle("Authenticate to view your trips")
                 .setNegativeButtonText("Cancel")
                 .build()
 
@@ -1086,43 +995,34 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun requestNotificationPermission() {
-        if (
-            android.os.Build.VERSION.SDK_INT >= 33
-        ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(
                 Manifest.permission.POST_NOTIFICATIONS
             )
         }
     }
 
-    private fun shareTrip(
-        trip: TripUiModel
-    ) {
-        val shareText =
-            """
+    private fun shareTrip(trip: TripUiModel) {
+        val shareText = """
             Trip: ${trip.name}
             From: ${trip.fromLocation}
             To: ${trip.toLocation}
             Start date: ${
-                TripDateUtils.convertStorageDateToUser(
-                    trip.startDate
-                )
-            }
+            TripDateUtils.convertStorageDateToUser(
+                trip.startDate
+            )
+        }
             End date: ${
-                TripDateUtils.convertStorageDateToUser(
-                    trip.endDate
-                )
-            }
-            """.trimIndent()
+            TripDateUtils.convertStorageDateToUser(
+                trip.endDate
+            )
+        }
+        """.trimIndent()
 
-        val shareIntent =
-            Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    shareText
-                )
-            }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
 
         startActivity(
             Intent.createChooser(
@@ -1132,8 +1032,7 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun TripEntity.toUiModel():
-            TripUiModel {
+    private fun TripEntity.toUiModel(): TripUiModel {
         return TripUiModel(
             id = id,
             name = name,

@@ -7,6 +7,7 @@ import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -16,9 +17,7 @@ import java.util.Locale
 
 object LocationUtils {
 
-    fun hasLocationPermission(
-        context: Context
-    ): Boolean {
+    fun hasLocationPermission(context: Context): Boolean {
         val finePermission =
             ContextCompat.checkSelfPermission(
                 context,
@@ -34,25 +33,14 @@ object LocationUtils {
         return finePermission || coarsePermission
     }
 
-    fun hasPreciseLocationPermission(
-        context: Context
-    ): Boolean {
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-
     fun getCurrentLocation(
         context: Context,
         locationClient: FusedLocationProviderClient,
         onSuccess: (Location) -> Unit,
-        onError: (String) -> Unit
+        onError: () -> Unit
     ) {
         if (!hasLocationPermission(context)) {
-            onError(
-                "Location permission is required."
-            )
+            onError()
             return
         }
 
@@ -60,26 +48,50 @@ object LocationUtils {
             val cancellationTokenSource =
                 CancellationTokenSource()
 
-            locationClient.getCurrentLocation(
-                Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                cancellationTokenSource.token
-            ).addOnSuccessListener { location ->
-                if (location != null) {
-                    onSuccess(location)
-                } else {
-                    onError(
-                        "Current location is unavailable."
+            val request =
+                CurrentLocationRequest.Builder()
+                    .setPriority(
+                        Priority.PRIORITY_HIGH_ACCURACY
                     )
+                    .setMaxUpdateAgeMillis(0L)
+                    .build()
+
+            locationClient.getCurrentLocation(
+                request,
+                cancellationTokenSource.token
+            ).addOnSuccessListener { freshLocation ->
+                if (freshLocation != null) {
+                    onSuccess(freshLocation)
+                } else {
+                    locationClient.lastLocation
+                        .addOnSuccessListener { lastLocation ->
+                            if (lastLocation != null) {
+                                onSuccess(lastLocation)
+                            } else {
+                                onError()
+                            }
+                        }
+                        .addOnFailureListener {
+                            onError()
+                        }
                 }
             }.addOnFailureListener {
-                onError(
-                    "Unable to get current location."
-                )
+                locationClient.lastLocation
+                    .addOnSuccessListener { lastLocation ->
+                        if (lastLocation != null) {
+                            onSuccess(lastLocation)
+                        } else {
+                            onError()
+                        }
+                    }
+                    .addOnFailureListener {
+                        onError()
+                    }
             }
         } catch (_: SecurityException) {
-            onError(
-                "Location permission was not granted."
-            )
+            onError()
+        } catch (_: Exception) {
+            onError()
         }
     }
 
@@ -89,9 +101,7 @@ object LocationUtils {
     ): String? {
         return withContext(Dispatchers.IO) {
             try {
-                if (
-                    !Geocoder.isPresent()
-                ) {
+                if (!Geocoder.isPresent()) {
                     return@withContext null
                 }
 
@@ -100,9 +110,7 @@ object LocationUtils {
                     Locale.getDefault()
                 )
 
-                @Suppress(
-                    "DEPRECATION"
-                )
+                @Suppress("DEPRECATION")
                 val addresses: List<Address>? =
                     geocoder.getFromLocation(
                         location.latitude,
@@ -110,11 +118,30 @@ object LocationUtils {
                         1
                     )
 
-                val address = addresses
-                    ?.firstOrNull()
-                    ?: return@withContext null
+                val address =
+                    addresses?.firstOrNull()
+                        ?: return@withContext null
 
-                formatAddress(address)
+                val fullAddress =
+                    address.getAddressLine(0)
+                        .orEmpty()
+                        .trim()
+
+                if (fullAddress.isNotBlank()) {
+                    return@withContext fullAddress
+                }
+
+                val parts = listOfNotNull(
+                    address.subLocality,
+                    address.locality,
+                    address.subAdminArea,
+                    address.adminArea,
+                    address.countryName
+                ).filter {
+                    it.isNotBlank()
+                }
+
+                parts.joinToString(", ")
             } catch (_: Exception) {
                 null
             }
@@ -130,23 +157,5 @@ object LocationUtils {
             location.latitude,
             location.longitude
         )
-    }
-
-    private fun formatAddress(
-        address: Address
-    ): String {
-        val addressParts = listOfNotNull(
-            address.locality,
-            address.adminArea,
-            address.countryName
-        ).filter {
-            it.isNotBlank()
-        }
-
-        return addressParts.joinToString(
-            separator = ", "
-        ).ifBlank {
-            address.getAddressLine(0)
-        }
     }
 }

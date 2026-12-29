@@ -11,18 +11,29 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TripDao {
 
-    @Query("SELECT * FROM trips ORDER BY startDate ASC")
+    @Query(
+        """
+        SELECT *
+        FROM trips
+        ORDER BY startDate ASC
+        """
+    )
     fun getAllTrips(): Flow<List<TripEntity>>
 
-    @Query("SELECT * FROM trips WHERE id = :tripId LIMIT 1")
-    suspend fun getTripById(tripId: Long): TripEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertTrip(trip: TripEntity): Long
+    @Insert(
+        onConflict = OnConflictStrategy.REPLACE
+    )
+    suspend fun insertTrip(
+        trip: TripEntity
+    ): Long
 
     @Update
-    suspend fun updateTrip(trip: TripEntity)
+    suspend fun updateTrip(
+        trip: TripEntity
+    )
 
     @Delete
-    suspend fun deleteTrip(trip: TripEntity)
+    suspend fun deleteTrip(
+        trip: TripEntity
+    )
 }

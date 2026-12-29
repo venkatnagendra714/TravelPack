@@ -1,7 +1,6 @@
 package uk.ac.tees.mad.s3623092.ui.components
 
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +27,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.ac.tees.mad.s3623092.ui.model.AttachmentUiModel
@@ -37,31 +37,34 @@ import uk.ac.tees.mad.s3623092.ui.theme.TravelPackTheme
 fun AttachmentPreview(
     attachment: AttachmentUiModel,
     onOpen: () -> Unit,
-    onDelete: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = null
 ) {
-    val context = LocalContext.current
+    val context =
+        LocalContext.current
 
-    val imageBitmap by produceState<ImageBitmap?>(
+    val imageBitmap by
+    produceState<ImageBitmap?>(
         initialValue = null,
         key1 = attachment.uri
     ) {
         if (attachment.isImage) {
-            value = withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver
-                        .openInputStream(
-                            Uri.parse(attachment.uri)
-                        )
-                        ?.use { inputStream ->
-                            BitmapFactory
-                                .decodeStream(inputStream)
-                                ?.asImageBitmap()
-                        }
-                } catch (_: Exception) {
-                    null
+            value =
+                withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver
+                            .openInputStream(
+                                attachment.uri.toUri()
+                            )
+                            ?.use { inputStream ->
+                                BitmapFactory
+                                    .decodeStream(inputStream)
+                                    ?.asImageBitmap()
+                            }
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
-            }
         }
     }
 
@@ -83,9 +86,9 @@ fun AttachmentPreview(
             )
         }
 
-        if (onDelete != null) {
+        onDelete?.let { deleteAction ->
             TextButton(
-                onClick = onDelete,
+                onClick = deleteAction,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Remove")
@@ -182,19 +185,21 @@ private fun DocumentAttachmentContent(
 )
 @Composable
 private fun AttachmentPreviewPreview() {
-    val imageAttachment = AttachmentUiModel(
-        id = 1L,
-        uri = "content://preview/image",
-        fileName = "hotel-photo.jpg",
-        mimeType = "image/jpeg"
-    )
+    val imageAttachment =
+        AttachmentUiModel(
+            id = 1L,
+            uri = "content://preview/image",
+            fileName = "hotel-photo.jpg",
+            mimeType = "image/jpeg"
+        )
 
-    val pdfAttachment = AttachmentUiModel(
-        id = 2L,
-        uri = "content://preview/pdf",
-        fileName = "booking-confirmation.pdf",
-        mimeType = "application/pdf"
-    )
+    val pdfAttachment =
+        AttachmentUiModel(
+            id = 2L,
+            uri = "content://preview/pdf",
+            fileName = "booking-confirmation.pdf",
+            mimeType = "application/pdf"
+        )
 
     TravelPackTheme {
         Column(

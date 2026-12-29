@@ -12,7 +12,8 @@ interface TripAttachmentDao {
 
     @Query(
         """
-        SELECT * FROM trip_attachments
+        SELECT *
+        FROM trip_attachments
         WHERE tripId = :tripId
         ORDER BY id ASC
         """
@@ -20,6 +21,18 @@ interface TripAttachmentDao {
     fun getAttachmentsForTrip(
         tripId: Long
     ): Flow<List<TripAttachmentEntity>>
+
+    @Query(
+        """
+        SELECT *
+        FROM trip_attachments
+        WHERE tripId = :tripId
+        ORDER BY id ASC
+        """
+    )
+    suspend fun getAttachmentsForTripOnce(
+        tripId: Long
+    ): List<TripAttachmentEntity>
 
     @Insert(
         onConflict = OnConflictStrategy.REPLACE

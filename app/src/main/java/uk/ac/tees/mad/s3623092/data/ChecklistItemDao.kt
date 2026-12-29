@@ -12,17 +12,30 @@ import kotlinx.coroutines.flow.Flow
 interface ChecklistItemDao {
 
     @Query(
-        "SELECT * FROM checklist_items " +
-                "WHERE tripId = :tripId ORDER BY id ASC"
+        """
+        SELECT *
+        FROM checklist_items
+        WHERE tripId = :tripId
+        ORDER BY id ASC
+        """
     )
     fun getChecklistForTrip(
         tripId: Long
     ): Flow<List<ChecklistItemEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(
+        onConflict = OnConflictStrategy.REPLACE
+    )
     suspend fun insertChecklistItem(
         item: ChecklistItemEntity
     ): Long
+
+    @Insert(
+        onConflict = OnConflictStrategy.REPLACE
+    )
+    suspend fun insertChecklistItems(
+        items: List<ChecklistItemEntity>
+    )
 
     @Update
     suspend fun updateChecklistItem(

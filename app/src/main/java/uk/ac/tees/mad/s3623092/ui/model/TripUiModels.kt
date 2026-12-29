@@ -19,7 +19,9 @@ data class AttachmentUiModel(
     val mimeType: String
 ) {
     val isImage: Boolean
-        get() = mimeType.startsWith("image/")
+        get() = mimeType.startsWith(
+            "image/"
+        )
 
     val isPdf: Boolean
         get() = mimeType == "application/pdf"
@@ -30,20 +32,6 @@ data class ChecklistUiModel(
     val tripId: Long = 0L,
     val title: String = "",
     val isCompleted: Boolean = false
-)
-
-data class TripFormState(
-    val tripId: Long? = null,
-    val name: String = "",
-    val fromLocation: String = "",
-    val toLocation: String = "",
-    val startDate: String = "",
-    val endDate: String = "",
-    val notes: String = "",
-    val attachments: List<AttachmentUiModel> = emptyList(),
-    val checklistItems: List<String> = emptyList(),
-    val isSaving: Boolean = false,
-    val errorMessage: String? = null
 )
 
 enum class TripListTab {

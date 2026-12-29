@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -17,9 +16,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,80 +57,130 @@ fun ManageTripsScreen(
         mutableStateOf<TripUiModel?>(null)
     }
 
-    val visibleTrips = remember(
-        trips,
-        selectedTab,
-        searchQuery,
-        sortOption
-    ) {
-        trips
-            .filter { trip ->
-                val matchesTab =
-                    when (selectedTab) {
-                        TripListTab.UPCOMING ->
-                            !TripDateUtils.isCompleted(
-                                trip.endDate
+    val visibleTrips =
+        remember(
+            trips,
+            selectedTab,
+            searchQuery,
+            sortOption
+        ) {
+            val cleanQuery =
+                searchQuery.trim().lowercase()
+
+            trips
+                .filter { trip ->
+                    val belongsToSelectedTab =
+                        when (selectedTab) {
+                            TripListTab.UPCOMING ->
+                                TripDateUtils.isUpcoming(
+                                    trip.endDate
+                                )
+
+                            TripListTab.COMPLETED ->
+                                TripDateUtils.isCompleted(
+                                    trip.endDate
+                                )
+                        }
+
+                    val matchesSearch =
+                        cleanQuery.isBlank() ||
+                                trip.name
+                                    .lowercase()
+                                    .contains(cleanQuery) ||
+                                trip.fromLocation
+                                    .lowercase()
+                                    .contains(cleanQuery) ||
+                                trip.toLocation
+                                    .lowercase()
+                                    .contains(cleanQuery) ||
+                                trip.notes
+                                    .lowercase()
+                                    .contains(cleanQuery)
+
+                    belongsToSelectedTab &&
+                            matchesSearch
+                }
+                .let { filteredTrips ->
+                    when (sortOption) {
+                        TripSortOption.START_DATE ->
+                            filteredTrips.sortedWith { first, second ->
+                                val dateResult =
+                                    TripDateUtils.compareDates(
+                                        first.startDate,
+                                        second.startDate
+                                    )
+
+                                if (dateResult != 0) {
+                                    dateResult
+                                } else {
+                                    first.name
+                                        .lowercase()
+                                        .compareTo(
+                                            second.name.lowercase()
+                                        )
+                                }
+                            }
+
+                        TripSortOption.END_DATE ->
+                            filteredTrips.sortedWith { first, second ->
+                                val dateResult =
+                                    TripDateUtils.compareDates(
+                                        first.endDate,
+                                        second.endDate
+                                    )
+
+                                if (dateResult != 0) {
+                                    dateResult
+                                } else {
+                                    first.name
+                                        .lowercase()
+                                        .compareTo(
+                                            second.name.lowercase()
+                                        )
+                                }
+                            }
+
+                        TripSortOption.NAME ->
+                            filteredTrips.sortedWith(
+                                compareBy<TripUiModel> {
+                                    it.name.lowercase()
+                                }.thenBy {
+                                    it.startDate
+                                }
                             )
 
-                        TripListTab.COMPLETED ->
-                            TripDateUtils.isCompleted(
-                                trip.endDate
+                        TripSortOption.FROM_LOCATION ->
+                            filteredTrips.sortedWith(
+                                compareBy<TripUiModel> {
+                                    it.fromLocation.lowercase()
+                                }.thenBy {
+                                    it.name.lowercase()
+                                }
+                            )
+
+                        TripSortOption.TO_LOCATION ->
+                            filteredTrips.sortedWith(
+                                compareBy<TripUiModel> {
+                                    it.toLocation.lowercase()
+                                }.thenBy {
+                                    it.name.lowercase()
+                                }
                             )
                     }
-
-                val query = searchQuery
-                    .trim()
-                    .lowercase()
-
-                val matchesSearch =
-                    query.isBlank() ||
-                            trip.name.lowercase()
-                                .contains(query) ||
-                            trip.fromLocation.lowercase()
-                                .contains(query) ||
-                            trip.toLocation.lowercase()
-                                .contains(query)
-
-                matchesTab && matchesSearch
-            }
-            .let { filteredTrips ->
-                when (sortOption) {
-                    TripSortOption.START_DATE ->
-                        filteredTrips.sortedWith { first, second ->
-                            TripDateUtils.compareDates(
-                                first.startDate,
-                                second.startDate
-                            )
-                        }
-
-                    TripSortOption.END_DATE ->
-                        filteredTrips.sortedWith { first, second ->
-                            TripDateUtils.compareDates(
-                                first.endDate,
-                                second.endDate
-                            )
-                        }
-
-                    TripSortOption.NAME ->
-                        filteredTrips.sortedBy {
-                            it.name.lowercase()
-                        }
-
-                    TripSortOption.FROM_LOCATION ->
-                        filteredTrips.sortedBy {
-                            it.fromLocation.lowercase()
-                        }
-
-                    TripSortOption.TO_LOCATION ->
-                        filteredTrips.sortedBy {
-                            it.toLocation.lowercase()
-                        }
                 }
-            }
-    }
+        }
+
+    val tabs =
+        listOf(
+            TripListTab.UPCOMING,
+            TripListTab.COMPLETED
+        )
+
+    val selectedIndex =
+        tabs.indexOf(selectedTab).coerceAtLeast(0)
 
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
@@ -158,13 +207,8 @@ fun ManageTripsScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val tabs = listOf(
-                TripListTab.UPCOMING,
-                TripListTab.COMPLETED
-            )
-
-            TabRow(
-                selectedTabIndex = selectedTab.ordinal
+            PrimaryTabRow(
+                selectedTabIndex = selectedIndex
             ) {
                 tabs.forEach { tab ->
                     Tab(
@@ -187,6 +231,9 @@ fun ManageTripsScreen(
                 label = {
                     Text("Search trips")
                 },
+                placeholder = {
+                    Text("Search by name, location or notes")
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -196,11 +243,30 @@ fun ManageTripsScreen(
                 onOptionSelected = onSortOptionChange
             )
 
+            Text(
+                text = "${visibleTrips.size} ${
+                    if (visibleTrips.size == 1) {
+                        "trip"
+                    } else {
+                        "trips"
+                    }
+                } found",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             if (visibleTrips.isEmpty()) {
                 Text(
-                    text = "No trips found.",
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant
+                    text = if (searchQuery.isBlank()) {
+                        if (selectedTab == TripListTab.UPCOMING) {
+                            "No upcoming trips found."
+                        } else {
+                            "No completed trips found."
+                        }
+                    } else {
+                        "No trips match your search."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 LazyColumn(
@@ -217,8 +283,7 @@ fun ManageTripsScreen(
                     ) { trip ->
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement =
-                                Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TripCard(
                                 trip = trip,
@@ -378,24 +443,25 @@ private fun sortOptionTitle(
 )
 @Composable
 private fun ManageTripsScreenPreview() {
-    val sampleTrips = listOf(
-        TripUiModel(
-            id = 1L,
-            name = "Scotland Trip",
-            fromLocation = "London",
-            toLocation = "Edinburgh",
-            startDate = "2026-12-10",
-            endDate = "2026-12-15"
-        ),
-        TripUiModel(
-            id = 2L,
-            name = "Paris Trip",
-            fromLocation = "London",
-            toLocation = "Paris",
-            startDate = "2026-05-10",
-            endDate = "2026-05-15"
+    val sampleTrips =
+        listOf(
+            TripUiModel(
+                id = 1L,
+                name = "Scotland Trip",
+                fromLocation = "London",
+                toLocation = "Edinburgh",
+                startDate = "10/12/2027",
+                endDate = "15/12/2027"
+            ),
+            TripUiModel(
+                id = 2L,
+                name = "Paris Trip",
+                fromLocation = "London",
+                toLocation = "Paris",
+                startDate = "10/01/2026",
+                endDate = "15/01/2026"
+            )
         )
-    )
 
     TravelPackTheme {
         ManageTripsScreen(

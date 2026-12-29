@@ -15,6 +15,7 @@ import uk.ac.tees.mad.s3623092.data.TripAttachmentEntity
 import uk.ac.tees.mad.s3623092.data.TripEntity
 import uk.ac.tees.mad.s3623092.data.TripRepository
 import uk.ac.tees.mad.s3623092.notifications.TripNotificationScheduler
+import uk.ac.tees.mad.s3623092.util.TripFileUtils
 
 class TripViewModel(
     application: Application
@@ -26,10 +27,8 @@ class TripViewModel(
     private val repository =
         TripRepository(
             tripDao = database.tripDao(),
-            tripAttachmentDao =
-                database.tripAttachmentDao(),
-            checklistItemDao =
-                database.checklistItemDao()
+            tripAttachmentDao = database.tripAttachmentDao(),
+            checklistItemDao = database.checklistItemDao()
         )
 
     private val appContext =
@@ -44,85 +43,139 @@ class TripViewModel(
             initialValue = emptyList()
         )
 
-    fun saveTrip(
-        trip: TripEntity
-    ) {
-        viewModelScope.launch {
-            val tripId =
-                repository.insertTrip(trip)
-
-            TripNotificationScheduler
-                .scheduleTripNotifications(
-                    context = appContext,
-                    tripId = tripId,
-                    tripName = trip.name,
-                    startDate = trip.startDate
-                )
-        }
-    }
-
-    fun saveTripWithAttachments(
-        trip: TripEntity,
-        attachments: List<TripAttachmentEntity>
-    ) {
-        viewModelScope.launch {
-            val tripId =
-                repository.insertTrip(trip)
-
-            repository.insertAttachments(
-                attachments.map {
-                    it.copy(
-                        tripId = tripId
-                    )
-                }
-            )
-
-            TripNotificationScheduler
-                .scheduleTripNotifications(
-                    context = appContext,
-                    tripId = tripId,
-                    tripName = trip.name,
-                    startDate = trip.startDate
-                )
-        }
-    }
-
     fun saveTripWithAttachmentsAndChecklist(
         trip: TripEntity,
         attachments: List<TripAttachmentEntity>,
-        checklistItems: List<ChecklistItemEntity>
+        checklistItems: List<ChecklistItemEntity>,
+        onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val tripId =
-                repository.insertTrip(trip)
+            var savedAttachments =
+                emptyList<TripAttachmentEntity>()
 
-            repository.insertAttachments(
-                attachments.map {
-                    it.copy(
-                        tripId = tripId
+            val success =
+                try {
+                    val tripId =
+                        repository.insertTrip(trip)
+
+                    savedAttachments =
+                        attachments.map { attachment ->
+                            attachment.copy(
+                                tripId = tripId
+                            )
+                        }
+
+                    repository.insertAttachments(
+                        savedAttachments
                     )
-                }
-            )
 
-            checklistItems
-                .filter {
-                    it.title.trim().isNotBlank()
-                }
-                .forEach { item ->
-                    repository.insertChecklistItem(
-                        item.copy(
-                            tripId = tripId
+                    val cleanedChecklistItems =
+                        checklistItems
+                            .filter { item ->
+                                item.title.trim().isNotEmpty()
+                            }
+                            .map { item ->
+                                item.copy(
+                                    id = 0L,
+                                    tripId = tripId,
+                                    title = item.title.trim(),
+                                    isCompleted = false
+                                )
+                            }
+
+                    repository.insertChecklistItems(
+                        cleanedChecklistItems
+                    )
+
+                    TripNotificationScheduler
+                        .scheduleTripNotifications(
+                            context = appContext,
+                            tripId = tripId,
+                            tripName = trip.name,
+                            startDate = trip.startDate
                         )
-                    )
+
+                    true
+                } catch (_: Exception) {
+                    savedAttachments.forEach { attachment ->
+                        TripFileUtils.deleteStoredFile(
+                            context = appContext,
+                            uriString = attachment.uri
+                        )
+                    }
+
+                    false
                 }
 
-            TripNotificationScheduler
-                .scheduleTripNotifications(
-                    context = appContext,
-                    tripId = tripId,
-                    tripName = trip.name,
-                    startDate = trip.startDate
-                )
+            onComplete(success)
+        }
+    }
+
+    fun updateTrip(
+        trip: TripEntity,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val success =
+                try {
+                    repository.updateTrip(trip)
+
+                    TripNotificationScheduler
+                        .cancelTripNotifications(
+                            context = appContext,
+                            tripId = trip.id
+                        )
+
+                    TripNotificationScheduler
+                        .scheduleTripNotifications(
+                            context = appContext,
+                            tripId = trip.id,
+                            tripName = trip.name,
+                            startDate = trip.startDate
+                        )
+
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+
+            onComplete(success)
+        }
+    }
+
+    fun deleteTrip(
+        trip: TripEntity,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val success =
+                try {
+                    val attachments =
+                        repository.getAttachmentsForTripOnce(
+                            trip.id
+                        )
+
+                    TripNotificationScheduler
+                        .cancelTripNotifications(
+                            context = appContext,
+                            tripId = trip.id
+                        )
+
+                    repository.deleteTrip(trip)
+
+                    attachments.forEach { attachment ->
+                        TripFileUtils.deleteStoredFile(
+                            context = appContext,
+                            uriString = attachment.uri
+                        )
+                    }
+
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+
+            onComplete(success)
         }
     }
 
@@ -140,30 +193,69 @@ class TripViewModel(
 
     fun addAttachments(
         tripId: Long,
-        attachments: List<TripAttachmentEntity>
+        attachments: List<TripAttachmentEntity>,
+        onComplete: (Boolean) -> Unit = {}
     ) {
-        if (tripId == 0L) {
+        if (
+            tripId == 0L ||
+            attachments.isEmpty()
+        ) {
+            onComplete(true)
             return
         }
 
         viewModelScope.launch {
-            repository.insertAttachments(
-                attachments.map {
-                    it.copy(
+            val tripAttachments =
+                attachments.map { attachment ->
+                    attachment.copy(
                         tripId = tripId
                     )
                 }
-            )
+
+            val success =
+                try {
+                    repository.insertAttachments(
+                        tripAttachments
+                    )
+
+                    true
+                } catch (_: Exception) {
+                    tripAttachments.forEach { attachment ->
+                        TripFileUtils.deleteStoredFile(
+                            context = appContext,
+                            uriString = attachment.uri
+                        )
+                    }
+
+                    false
+                }
+
+            onComplete(success)
         }
     }
 
     fun deleteAttachment(
-        attachment: TripAttachmentEntity
+        attachment: TripAttachmentEntity,
+        onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            repository.deleteAttachment(
-                attachment
-            )
+            val success =
+                try {
+                    repository.deleteAttachment(
+                        attachment
+                    )
+
+                    TripFileUtils.deleteStoredFile(
+                        context = appContext,
+                        uriString = attachment.uri
+                    )
+
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+
+            onComplete(success)
         }
     }
 
@@ -181,7 +273,8 @@ class TripViewModel(
 
     fun addChecklistItem(
         tripId: Long,
-        title: String
+        title: String,
+        onComplete: (Boolean) -> Unit = {}
     ) {
         val cleanTitle =
             title.trim()
@@ -190,71 +283,67 @@ class TripViewModel(
             tripId == 0L ||
             cleanTitle.isBlank()
         ) {
+            onComplete(false)
             return
         }
 
         viewModelScope.launch {
-            repository.insertChecklistItem(
-                ChecklistItemEntity(
-                    tripId = tripId,
-                    title = cleanTitle,
-                    isCompleted = false
-                )
-            )
+            val success =
+                try {
+                    repository.insertChecklistItem(
+                        ChecklistItemEntity(
+                            tripId = tripId,
+                            title = cleanTitle,
+                            isCompleted = false
+                        )
+                    )
+
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+
+            onComplete(success)
         }
     }
 
     fun updateChecklistItem(
-        item: ChecklistItemEntity
+        item: ChecklistItemEntity,
+        onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            repository.updateChecklistItem(
-                item
-            )
+            val success =
+                try {
+                    repository.updateChecklistItem(
+                        item
+                    )
+
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+
+            onComplete(success)
         }
     }
 
     fun deleteChecklistItem(
-        item: ChecklistItemEntity
+        item: ChecklistItemEntity,
+        onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
-            repository.deleteChecklistItem(
-                item
-            )
-        }
-    }
+            val success =
+                try {
+                    repository.deleteChecklistItem(
+                        item
+                    )
 
-    fun updateTrip(
-        trip: TripEntity
-    ) {
-        viewModelScope.launch {
-            repository.updateTrip(
-                trip
-            )
+                    true
+                } catch (_: Exception) {
+                    false
+                }
 
-            TripNotificationScheduler
-                .scheduleTripNotifications(
-                    context = appContext,
-                    tripId = trip.id,
-                    tripName = trip.name,
-                    startDate = trip.startDate
-                )
-        }
-    }
-
-    fun deleteTrip(
-        trip: TripEntity
-    ) {
-        viewModelScope.launch {
-            TripNotificationScheduler
-                .cancelTripNotifications(
-                    context = appContext,
-                    tripId = trip.id
-                )
-
-            repository.deleteTrip(
-                trip
-            )
+            onComplete(success)
         }
     }
 }

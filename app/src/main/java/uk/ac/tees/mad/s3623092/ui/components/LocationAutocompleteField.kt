@@ -26,6 +26,7 @@ import com.google.android.libraries.places.api.model.AutocompletePrediction
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import com.google.android.libraries.places.api.net.PlacesClient
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import uk.ac.tees.mad.s3623092.ui.theme.TravelPackTheme
 
 @Composable
@@ -73,7 +74,8 @@ fun LocationAutocompleteField(
             return@LaunchedEffect
         }
 
-        val query = value.trim()
+        val query =
+            value.trim()
 
         if (query.length < 2) {
             predictions = emptyList()
@@ -81,7 +83,7 @@ fun LocationAutocompleteField(
             return@LaunchedEffect
         }
 
-        delay(350L)
+        delay(350.milliseconds)
 
         val request =
             FindAutocompletePredictionsRequest
@@ -93,7 +95,9 @@ fun LocationAutocompleteField(
             .findAutocompletePredictions(request)
             .addOnSuccessListener { response ->
                 predictions =
-                    response.autocompletePredictions.take(5)
+                    response
+                        .autocompletePredictions
+                        .take(5)
 
                 serviceError = null
             }
@@ -105,6 +109,7 @@ fun LocationAutocompleteField(
                 )
 
                 predictions = emptyList()
+
                 serviceError =
                     "Location suggestions are unavailable."
             }
@@ -115,9 +120,9 @@ fun LocationAutocompleteField(
     ) {
         OutlinedTextField(
             value = value,
-            onValueChange = {
+            onValueChange = { newValue ->
                 serviceError = null
-                onValueChange(it)
+                onValueChange(newValue)
             },
             label = {
                 Text(label)
@@ -147,8 +152,12 @@ fun LocationAutocompleteField(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 240.dp)
-                    .padding(top = 4.dp)
+                    .heightIn(
+                        max = 240.dp
+                    )
+                    .padding(
+                        top = 4.dp
+                    )
             ) {
                 Column {
                     predictions.forEach { prediction ->
@@ -181,7 +190,9 @@ fun LocationAutocompleteField(
                 text = serviceError.orEmpty(),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(
+                    top = 4.dp
+                )
             )
         }
     }

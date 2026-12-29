@@ -2,11 +2,13 @@ package uk.ac.tees.mad.s3623092.ui.screens
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -54,50 +56,47 @@ fun DashboardScreen(
     onRetryWeather: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tabs =
+        listOf(
+            DashboardTab.OVERVIEW,
+            DashboardTab.CHECKLIST,
+            DashboardTab.DOCUMENTS,
+            DashboardTab.WEATHER
+        )
+
+    val selectedIndex =
+        tabs.indexOf(selectedTab).coerceAtLeast(0)
+
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Trip Dashboard"
-                    )
+                    Text("Trip Dashboard")
                 },
                 actions = {
                     TextButton(
                         onClick = onManageTrips
                     ) {
-                        Text(
-                            text = "Manage"
-                        )
+                        Text("Manage")
                     }
 
                     TextButton(
                         onClick = onAddTrip
                     ) {
-                        Text(
-                            text = "Add trip"
-                        )
+                        Text("Add trip")
                     }
                 }
             )
         }
     ) { innerPadding ->
         Column(
-            modifier = Modifier.padding(
-                top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding()
-            )
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         ) {
-            val tabs = listOf(
-                DashboardTab.OVERVIEW,
-                DashboardTab.CHECKLIST,
-                DashboardTab.DOCUMENTS,
-                DashboardTab.WEATHER
-            )
-
-            TabRow(
-                selectedTabIndex = selectedTab.ordinal
+            PrimaryTabRow(
+                selectedTabIndex = selectedIndex
             ) {
                 tabs.forEach { tab ->
                     Tab(
@@ -195,15 +194,16 @@ private fun tabTitle(
 )
 @Composable
 private fun DashboardScreenPreview() {
-    val sampleTrip = TripUiModel(
-        id = 1L,
-        name = "Scotland Trip",
-        fromLocation = "London",
-        toLocation = "Edinburgh",
-        startDate = "2026-12-10",
-        endDate = "2026-12-15",
-        notes = "Winter holiday"
-    )
+    val sampleTrip =
+        TripUiModel(
+            id = 1L,
+            name = "Scotland Trip",
+            fromLocation = "London",
+            toLocation = "Edinburgh",
+            startDate = "10/12/2027",
+            endDate = "15/12/2027",
+            notes = "Winter holiday"
+        )
 
     TravelPackTheme {
         DashboardScreen(

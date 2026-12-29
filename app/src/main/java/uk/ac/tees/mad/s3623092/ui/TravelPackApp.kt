@@ -1,7 +1,6 @@
 package uk.ac.tees.mad.s3623092.ui
 
 import androidx.compose.runtime.Composable
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -9,20 +8,33 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 
 object TravelPackRoutes {
-    const val SECURE_ACCESS = "secure_access"
-    const val DASHBOARD = "dashboard"
-    const val ADD_TRIP = "add_trip"
-    const val MANAGE_TRIPS = "manage_trips"
-    const val EDIT_TRIP = "edit_trip/{tripId}"
 
-    fun editTripRoute(tripId: Long): String {
+    const val SECURE_ACCESS =
+        "secure_access"
+
+    const val DASHBOARD =
+        "dashboard"
+
+    const val ADD_TRIP =
+        "add_trip"
+
+    const val MANAGE_TRIPS =
+        "manage_trips"
+
+    const val EDIT_TRIP =
+        "edit_trip/{tripId}"
+
+    fun editTripRoute(
+        tripId: Long
+    ): String {
         return "edit_trip/$tripId"
     }
 }
 
 @Composable
 fun TravelPackApp(
-    startDestination: String = TravelPackRoutes.SECURE_ACCESS,
+    startDestination: String =
+        TravelPackRoutes.SECURE_ACCESS,
     secureAccessContent: @Composable (
         onAuthenticated: () -> Unit
     ) -> Unit,
@@ -39,7 +51,8 @@ fun TravelPackApp(
         onEditTrip: (Long) -> Unit
     ) -> Unit
 ) {
-    val navController = rememberNavController()
+    val navController =
+        rememberNavController()
 
     NavHost(
         navController = navController,
@@ -97,7 +110,10 @@ fun TravelPackApp(
                 }
             )
         ) { entry ->
-            val tripId = entry.arguments?.getLong("tripId")
+            val tripId =
+                entry.arguments?.getLong(
+                    "tripId"
+                )
 
             addTripContent(
                 {
@@ -116,7 +132,9 @@ fun TravelPackApp(
                 },
                 { tripId ->
                     navController.navigate(
-                        TravelPackRoutes.editTripRoute(tripId)
+                        TravelPackRoutes.editTripRoute(
+                            tripId
+                        )
                     )
                 }
             )
