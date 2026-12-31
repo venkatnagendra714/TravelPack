@@ -17,20 +17,14 @@ object TripNotificationScheduler {
     private const val ACTION_TRIP_DAY =
         "uk.ac.tees.mad.s3623092.TRIP_DAY"
 
-    const val EXTRA_TRIP_ID =
-        "extra_trip_id"
-
-    const val EXTRA_TRIP_NAME =
-        "extra_trip_name"
-
+    const val EXTRA_TRIP_ID = "extra_trip_id"
+    const val EXTRA_TRIP_NAME = "extra_trip_name"
     const val EXTRA_NOTIFICATION_TITLE =
         "extra_notification_title"
-
     const val EXTRA_NOTIFICATION_MESSAGE =
         "extra_notification_message"
 
-    private const val DATE_PATTERN =
-        "yyyy-MM-dd"
+    private const val DATE_PATTERN = "yyyy-MM-dd"
 
     fun scheduleTripNotifications(
         context: Context,
@@ -43,17 +37,13 @@ object TripNotificationScheduler {
             tripId = tripId
         )
 
-        val tripDate =
-            parseDateToMillis(startDate)
-                ?: return
+        val tripDate = parseDateToMillis(startDate)
+            ?: return
 
         val oneDayBefore =
             Calendar.getInstance().apply {
                 timeInMillis = tripDate
-                add(
-                    Calendar.DAY_OF_YEAR,
-                    -1
-                )
+                add(Calendar.DAY_OF_YEAR, -1)
                 setNotificationTime()
             }
 
@@ -98,22 +88,22 @@ object TripNotificationScheduler {
     ) {
         cancelNotification(
             context = context,
-            tripId = tripId,
             requestCode = createRequestCode(
                 tripId = tripId,
                 notificationType = 1
             ),
-            action = ACTION_ONE_DAY_BEFORE
+            action = ACTION_ONE_DAY_BEFORE,
+            tripId = tripId
         )
 
         cancelNotification(
             context = context,
-            tripId = tripId,
             requestCode = createRequestCode(
                 tripId = tripId,
                 notificationType = 2
             ),
-            action = ACTION_TRIP_DAY
+            action = ACTION_TRIP_DAY,
+            tripId = tripId
         )
     }
 
@@ -127,9 +117,7 @@ object TripNotificationScheduler {
         title: String,
         message: String
     ) {
-        if (
-            triggerTime <= System.currentTimeMillis()
-        ) {
+        if (triggerTime <= System.currentTimeMillis()) {
             return
         }
 
@@ -158,9 +146,9 @@ object TripNotificationScheduler {
 
     private fun cancelNotification(
         context: Context,
-        tripId: Long,
         requestCode: Int,
-        action: String
+        action: String,
+        tripId: Long
     ) {
         val alarmManager =
             context.getSystemService(
@@ -180,11 +168,12 @@ object TripNotificationScheduler {
                         PendingIntent.FLAG_IMMUTABLE
             )
 
-        alarmManager.cancel(
-            pendingIntent
-        )
+        alarmManager.cancel(pendingIntent)
 
-        pendingIntent.cancel()
+        /*
+         * Do not call pendingIntent.cancel().
+         * AlarmManager.cancel() is sufficient.
+         */
     }
 
     private fun createPendingIntent(
@@ -248,6 +237,8 @@ object TripNotificationScheduler {
     private fun parseDateToMillis(
         value: String
     ): Long? {
+        val cleanValue = value.trim()
+
         val formatter =
             SimpleDateFormat(
                 DATE_PATTERN,
@@ -256,18 +247,17 @@ object TripNotificationScheduler {
                 isLenient = false
             }
 
-        val position =
-            ParsePosition(0)
+        val position = ParsePosition(0)
 
         val parsedDate =
             formatter.parse(
-                value.trim(),
+                cleanValue,
                 position
             )
 
         return if (
             parsedDate != null &&
-            position.index == value.trim().length
+            position.index == cleanValue.length
         ) {
             parsedDate.time
         } else {
@@ -301,7 +291,6 @@ object TripNotificationScheduler {
         tripId: Long,
         notificationType: Int
     ): Int {
-        return tripId.hashCode() * 31 +
-                notificationType
+        return tripId.hashCode() * 31 + notificationType
     }
 }
